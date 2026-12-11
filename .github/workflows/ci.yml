@@ -121,7 +121,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" --title "Diamond API Manager $tag" --prerelease --notes-file docs/RELEASE_NOTES.md
+          $zip = "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip"
+          $exe = "artifacts/package/DiamondApiManager-1.0.0-win-x64/DiamondApiManager.exe"
+          Get-FileHash $zip, $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content artifacts/package/SHA256SUMS.txt
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload $tag $zip $exe artifacts/package/SHA256SUMS.txt --clobber }
+          else { gh release create $tag $zip $exe artifacts/package/SHA256SUMS.txt --title "Diamond API Manager $tag" --notes-file docs/RELEASE_NOTES.md }
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
 
       - name: Stop mock server
         if: always()
