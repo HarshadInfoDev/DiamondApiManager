@@ -32,6 +32,7 @@
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}"/>
         <Setter Property="Margin" Value="0,8,0,4"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="Text.KpiValue" TargetType="TextBlock">
         <Setter Property="FontSize" Value="28"/>

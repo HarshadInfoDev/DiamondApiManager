@@ -9,20 +9,18 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="420"/>
+            <ColumnDefinition Width="360"/>
         </Grid.ColumnDefinitions>
 
-        <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
-            <TextBlock Text="Company" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
-            <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="300" AutomationProperties.AutomationId="Mapping_Company"/>
-            <RadioButton Content="Download (GET)" IsChecked="{Binding IsPost, Converter={StaticResource InverseBool}}" Margin="20,0,14,0" VerticalAlignment="Center" AutomationProperties.AutomationId="Mapping_Get"/>
-            <RadioButton Content="Upload (POST)" IsChecked="{Binding IsPost}" VerticalAlignment="Center" AutomationProperties.AutomationId="Mapping_Post"/>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Import…" Command="{Binding ImportMappingCommand}" Margin="0,0,8,0"/>
-                <Button Content="Export…" Command="{Binding ExportMappingCommand}" Margin="0,0,8,0"/>
-                <Button Style="{StaticResource Button.Primary}" Content="Save mapping" Command="{Binding SaveCommand}" AutomationProperties.AutomationId="Mapping_Save"/>
-            </StackPanel>
-        </DockPanel>
+        <WrapPanel Grid.ColumnSpan="2" Margin="0,0,0,8">
+            <TextBlock Text="Company" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,6"/>
+            <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="300" Margin="0,0,0,6" AutomationProperties.AutomationId="Mapping_Company"/>
+            <RadioButton Content="Download (GET)" IsChecked="{Binding IsPost, Converter={StaticResource InverseBool}}" Margin="20,0,14,6" VerticalAlignment="Center" AutomationProperties.AutomationId="Mapping_Get"/>
+            <RadioButton Content="Upload (POST)" IsChecked="{Binding IsPost}" VerticalAlignment="Center" Margin="0,0,24,6" AutomationProperties.AutomationId="Mapping_Post"/>
+            <Button Content="Import…" Command="{Binding ImportMappingCommand}" Margin="0,0,8,6"/>
+            <Button Content="Export…" Command="{Binding ExportMappingCommand}" Margin="0,0,8,6"/>
+            <Button Style="{StaticResource Button.Primary}" Content="Save mapping" Command="{Binding SaveCommand}" Margin="0,0,0,6" AutomationProperties.AutomationId="Mapping_Save"/>
+        </WrapPanel>
 
         <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Card}" VerticalAlignment="Top"
                 Visibility="{Binding HasEndpoint, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
@@ -30,15 +28,15 @@
         </Border>
 
         <DockPanel Grid.Row="1" Margin="0,0,16,0" Visibility="{Binding HasEndpoint, Converter={StaticResource BoolToVis}}">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBlock Text="{Binding DirectionText}" Style="{StaticResource Text.Section}" Margin="0,0,0,6"/>
+                <WrapPanel>
                     <Button Content="Auto-detect from example" Command="{Binding AutoDetectCommand}" Margin="0,0,8,0" AutomationProperties.AutomationId="Mapping_AutoDetect"
                             ToolTip="Reads the example JSON and suggests a company field for every one of our fields it recognises."/>
                     <Button Content="+ Add field" Command="{Binding AddRowCommand}" Margin="0,0,8,0"/>
                     <Button Content="Remove field" Command="{Binding RemoveRowCommand}" Style="{StaticResource Button.Danger}"/>
-                </StackPanel>
-                <TextBlock Text="{Binding DirectionText}" Style="{StaticResource Text.Section}" VerticalAlignment="Center" Margin="0"/>
-            </DockPanel>
+                </WrapPanel>
+            </StackPanel>
             <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Text.Muted}" Margin="0,8,0,0"
                        Text="Company field: the name in the company's JSON. Use dots for nested values (specs.carat) and [0] for the first item of a list (prices[0].amount). 'Translate values' example: RD=Round; PR=Princess."/>
             <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="False" SelectionMode="Single" RowHeight="34"
@@ -55,7 +53,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellEditingTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Company field / path" Binding="{Binding CompanyPath, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                    <DataGridTextColumn Header="Company field / path" Binding="{Binding CompanyPath, UpdateSourceTrigger=PropertyChanged}" Width="2*" MinWidth="170"/>
                     <DataGridCheckBoxColumn Header="Required" Binding="{Binding IsRequired, UpdateSourceTrigger=PropertyChanged}" Width="75"/>
                     <DataGridTextColumn Header="Default" Binding="{Binding DefaultValue}" Width="90"/>
                     <DataGridTemplateColumn Header="Transform" Width="130">
@@ -72,9 +70,9 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellEditingTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Translate values" Binding="{Binding ValueMapText}" Width="1.4*"/>
+                    <DataGridTextColumn Header="Translate values" Binding="{Binding ValueMapText}" Width="1.4*" MinWidth="150"/>
                     <DataGridCheckBoxColumn Header="Send as text" Binding="{Binding WriteAsString}" Width="80"/>
-                    <DataGridTextColumn Header="Preview" Binding="{Binding PreviewValue}" IsReadOnly="True" Width="1.2*">
+                    <DataGridTextColumn Header="Preview" Binding="{Binding PreviewValue}" IsReadOnly="True" Width="1.2*" MinWidth="110">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
@@ -82,7 +80,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="1.2*">
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="1.2*" MinWidth="120">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>

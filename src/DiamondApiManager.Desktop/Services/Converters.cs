@@ -62,7 +62,7 @@ public sealed class StatusToBrushConverter : IValueConverter
             false => "Danger",
             _ => "TextMuted"
         };
-        var resourceKey = "Brush." + key + (Soft && key != "TextMuted" ? "Soft" : "");
+        var resourceKey = Soft ? (key == "TextMuted" ? "Brush.Hover" : "Brush." + key + "Soft") : "Brush." + key;
         return System.Windows.Application.Current.TryFindResource(resourceKey) as Brush ?? Brushes.Gray;
     }
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;

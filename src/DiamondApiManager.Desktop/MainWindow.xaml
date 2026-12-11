@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:DiamondApiManager.Desktop.ViewModels"
         xmlns:svc="clr-namespace:DiamondApiManager.Desktop.Services"
-        Title="Diamond API Manager" Height="860" Width="1440" MinWidth="1100" MinHeight="680"
+        Title="Diamond API Manager" Height="860" Width="1440" MinWidth="1000" MinHeight="640"
         WindowStartupLocation="CenterScreen" Icon="Assets/app.ico"
         FontFamily="Segoe UI" FontSize="13"
         Background="{DynamicResource Brush.Window}" Foreground="{DynamicResource Brush.Text}"

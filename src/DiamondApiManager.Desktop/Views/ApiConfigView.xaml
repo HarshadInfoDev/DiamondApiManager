@@ -36,28 +36,19 @@
                         <TextBlock Style="{StaticResource Text.Muted}" Margin="24,0,0,0"
                                    Text="Untick if the company does not offer it. Not every company has both a download and an upload API."/>
                         <StackPanel IsEnabled="{Binding Enabled}" Margin="0,6,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="110"/>
-                                    <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="110"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Endpoint URL *" Style="{StaticResource Text.Label}"/>
-                                    <TextBox Text="{Binding EndpointUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Endpoint_Url"
-                                             ToolTip="The full web address from the company's API documentation, e.g. https://api.company.com/v1/diamonds"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
+                            <TextBlock Text="Endpoint URL *" Style="{StaticResource Text.Label}"/>
+                            <TextBox Text="{Binding EndpointUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Endpoint_Url"
+                                     ToolTip="The full web address from the company's API documentation, e.g. https://api.company.com/v1/diamonds"/>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel Width="130" Margin="0,0,12,0">
                                     <TextBlock Text="HTTP method" Style="{StaticResource Text.Label}"/>
                                     <ComboBox ItemsSource="{x:Static vm:EndpointEditor.Methods}" SelectedItem="{Binding Config.HttpMethod}"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="4">
+                                <StackPanel Width="130">
                                     <TextBlock Text="Timeout (seconds)" Style="{StaticResource Text.Label}"/>
                                     <TextBox Text="{Binding Config.TimeoutSeconds}"/>
                                 </StackPanel>
-                            </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -166,27 +157,18 @@
 
                 <!-- Headers / query -->
                 <Border Style="{StaticResource SectionCard}" IsEnabled="{Binding Enabled}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition/>
-                            <ColumnDefinition Width="16"/>
-                            <ColumnDefinition/>
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="+ Add" Command="{Binding AddHeaderCommand}"/>
-                                <TextBlock Text="Custom headers" Style="{StaticResource Text.Section}" ToolTip="Extra HTTP headers the company requires (not credentials)."/>
-                            </DockPanel>
-                            <ContentControl Content="{Binding Headers}" ContentTemplate="{StaticResource KeyValueGrid}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="+ Add" Command="{Binding AddQueryCommand}"/>
-                                <TextBlock Text="Fixed query parameters" Style="{StaticResource Text.Section}" ToolTip="Parameters always sent with every request (e.g. format=json)."/>
-                            </DockPanel>
-                            <ContentControl Content="{Binding QueryParameters}" ContentTemplate="{StaticResource KeyValueGrid}"/>
-                        </StackPanel>
-                    </Grid>
+                    <StackPanel>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="+ Add" Command="{Binding AddHeaderCommand}"/>
+                            <TextBlock Text="Custom headers" Style="{StaticResource Text.Section}" ToolTip="Extra HTTP headers the company requires (not credentials)."/>
+                        </DockPanel>
+                        <ContentControl Content="{Binding Headers}" ContentTemplate="{StaticResource KeyValueGrid}"/>
+                        <DockPanel Margin="0,14,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="+ Add" Command="{Binding AddQueryCommand}"/>
+                            <TextBlock Text="Fixed query parameters" Style="{StaticResource Text.Section}" ToolTip="Parameters always sent with every request (e.g. format=json)."/>
+                        </DockPanel>
+                        <ContentControl Content="{Binding QueryParameters}" ContentTemplate="{StaticResource KeyValueGrid}"/>
+                    </StackPanel>
                 </Border>
 
                 <!-- GET: response + pagination + filters -->
@@ -417,7 +399,7 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="360"/>
+            <ColumnDefinition Width="330"/>
         </Grid.ColumnDefinitions>
 
         <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,8">

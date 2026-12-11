@@ -26,8 +26,8 @@
         </Grid.RowDefinitions>
 
         <!-- Header: company + steps -->
-        <DockPanel Margin="0,0,0,12">
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+        <StackPanel Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Border>
                     <Border.Style>
                         <Style TargetType="Border" BasedOn="{StaticResource StepBadge}">
@@ -85,13 +85,13 @@
                     <TextBlock Text="4 · Results" FontWeight="SemiBold"/>
                 </Border>
             </StackPanel>
-            <StackPanel Orientation="Horizontal">
+            <WrapPanel>
                 <TextBlock Text="Send to" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
                 <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="280"
                           AutomationProperties.AutomationId="Upload_Company" IsEnabled="{Binding IsSending, Converter={StaticResource InverseBool}}"/>
-                <TextBlock Text="{Binding CompanyNote}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" MaxWidth="420"/>
-            </StackPanel>
-        </DockPanel>
+                <TextBlock Text="{Binding CompanyNote}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" MaxWidth="560"/>
+            </WrapPanel>
+        </StackPanel>
 
         <!-- ================= Step 1 ================= -->
         <Grid Grid.Row="1" Visibility="{Binding IsChooseFile, Converter={StaticResource BoolToVis}}">
@@ -171,7 +171,7 @@
         <Grid Grid.Row="1" Visibility="{Binding IsReview, Converter={StaticResource BoolToVis}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="420"/>
+                <ColumnDefinition Width="380"/>
             </Grid.ColumnDefinitions>
             <DockPanel Margin="0,0,16,0">
                 <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,10">
@@ -187,7 +187,7 @@
                 </UniformGrid>
                 <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ReviewGrid">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60"/>
+                        <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60" MinWidth="50"/>
                         <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
                         <DataGridTemplateColumn Header="Status" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
                         <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">
@@ -252,7 +252,7 @@
             </WrapPanel>
             <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ResultGrid">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60"/>
+                    <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60" MinWidth="50"/>
                     <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
                     <DataGridTemplateColumn Header="Result" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
                     <DataGridTextColumn Header="HTTP" Binding="{Binding HttpStatus}" Width="60"/>

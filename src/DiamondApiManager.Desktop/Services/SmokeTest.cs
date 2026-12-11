@@ -34,6 +34,13 @@ public static class SmokeTest
                         await shell.VisitAsync(item);
                         await Settle(window);
                         Capture(window, Path.Combine(screens, $"{++i:00}-{item.Key}.png"));
+                        if (LargestScrollable(window) is { } sv)
+                        {
+                            sv.ScrollToEnd();
+                            await Settle(window);
+                            Capture(window, Path.Combine(screens, $"{i:00}-{item.Key}-scrolled.png"));
+                            sv.ScrollToHome();
+                        }
                         visited.Add(item.Key);
                         if (shell.CurrentPage?.BannerKind == BannerKind.Error && shell.CurrentPage.BannerText is { } b)
                             errors.Add($"{item.Key}: error banner shown: {b}");
@@ -58,8 +65,10 @@ public static class SmokeTest
                 errors.Add("Smoke test failed: " + ex);
             }
 
+            var dash = services.GetRequiredService<DashboardViewModel>();
             var result = new
             {
+                dashboard = new { dash.TotalCompanies, dash.TotalDownloaded, dash.SuccessfulUploads, dash.FailedUploads, health = dash.Health.Count, recentErrors = dash.RecentErrors.Count },
                 success = errors.Count == 0,
                 version = AppInfo.Version,
                 runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
@@ -70,6 +79,22 @@ public static class SmokeTest
             File.WriteAllText(resultFile, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
             System.Windows.Application.Current.Shutdown(errors.Count == 0 ? 0 : 1);
         }));
+
+    private static System.Windows.Controls.ScrollViewer? LargestScrollable(DependencyObject root)
+    {
+        System.Windows.Controls.ScrollViewer? best = null;
+        var stack = new Stack<DependencyObject>([root]);
+        while (stack.Count > 0)
+        {
+            var d = stack.Pop();
+            if (d is System.Windows.Controls.ScrollViewer sv && sv.ScrollableHeight > 20 && sv.ActualHeight > 250
+                && (best is null || sv.ActualHeight * sv.ActualWidth > best.ActualHeight * best.ActualWidth)
+                && sv.TemplatedParent is not System.Windows.Controls.DataGrid and not System.Windows.Controls.TextBox and not System.Windows.Controls.ListBox)
+                best = sv;
+            for (var c = 0; c < VisualTreeHelper.GetChildrenCount(d); c++) stack.Push(VisualTreeHelper.GetChild(d, c));
+        }
+        return best;
+    }
 
     private static async Task Settle(Window window)
     {

@@ -55,7 +55,7 @@ public sealed class UploadRecord : INotifyPropertyChanged
 
     public string StatusText => Status switch
     {
-        UploadRecordStatus.Pending => "Pending",
+        UploadRecordStatus.Pending => "Ready / not sent yet",
         UploadRecordStatus.Success => "Uploaded",
         UploadRecordStatus.Failed => "Rejected",
         UploadRecordStatus.Unknown => "Not confirmed",

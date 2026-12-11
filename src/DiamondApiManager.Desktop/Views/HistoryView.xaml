@@ -52,7 +52,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="5"/>
-                <ColumnDefinition Width="440"/>
+                <ColumnDefinition Width="380"/>
             </Grid.ColumnDefinitions>
             <DataGrid ItemsSource="{Binding Entries}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True"
                       AutomationProperties.AutomationId="History_Grid">
