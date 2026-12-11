@@ -1,0 +1,64 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{98E96EA5-60A4-5D25-83CB-1589A3FC7F36}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.Domain", "src\DiamondApiManager.Domain\DiamondApiManager.Domain.csproj", "{EC93D0FC-5C78-5A82-95C3-92D8BB557F73}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.Application", "src\DiamondApiManager.Application\DiamondApiManager.Application.csproj", "{573C38DB-AE8C-5FF5-B91E-C79684955103}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.Infrastructure", "src\DiamondApiManager.Infrastructure\DiamondApiManager.Infrastructure.csproj", "{36546183-3568-5422-9EDD-01FCC8FAB885}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.MockServer", "src\DiamondApiManager.MockServer\DiamondApiManager.MockServer.csproj", "{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.UnitTests", "tests\DiamondApiManager.UnitTests\DiamondApiManager.UnitTests.csproj", "{168BDF9C-AB30-5CBC-BB60-C1BCB693F022}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.IntegrationTests", "tests\DiamondApiManager.IntegrationTests\DiamondApiManager.IntegrationTests.csproj", "{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{EC93D0FC-5C78-5A82-95C3-92D8BB557F73}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EC93D0FC-5C78-5A82-95C3-92D8BB557F73}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EC93D0FC-5C78-5A82-95C3-92D8BB557F73}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EC93D0FC-5C78-5A82-95C3-92D8BB557F73}.Release|Any CPU.Build.0 = Release|Any CPU
+		{573C38DB-AE8C-5FF5-B91E-C79684955103}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{573C38DB-AE8C-5FF5-B91E-C79684955103}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{573C38DB-AE8C-5FF5-B91E-C79684955103}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{573C38DB-AE8C-5FF5-B91E-C79684955103}.Release|Any CPU.Build.0 = Release|Any CPU
+		{36546183-3568-5422-9EDD-01FCC8FAB885}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{36546183-3568-5422-9EDD-01FCC8FAB885}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{36546183-3568-5422-9EDD-01FCC8FAB885}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{36546183-3568-5422-9EDD-01FCC8FAB885}.Release|Any CPU.Build.0 = Release|Any CPU
+		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022}.Release|Any CPU.Build.0 = Release|Any CPU
+		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{EC93D0FC-5C78-5A82-95C3-92D8BB557F73} = {98E96EA5-60A4-5D25-83CB-1589A3FC7F36}
+		{573C38DB-AE8C-5FF5-B91E-C79684955103} = {98E96EA5-60A4-5D25-83CB-1589A3FC7F36}
+		{36546183-3568-5422-9EDD-01FCC8FAB885} = {98E96EA5-60A4-5D25-83CB-1589A3FC7F36}
+		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7} = {98E96EA5-60A4-5D25-83CB-1589A3FC7F36}
+		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022} = {1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}
+		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8} = {1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}
+	EndGlobalSection
+EndGlobal
