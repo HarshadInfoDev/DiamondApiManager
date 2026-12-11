@@ -1,0 +1,177 @@
+name: Windows build, test and publish
+
+on:
+  push:
+    branches: [ main, 'feature/**' ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only used to publish screenshots/test evidence to the 'ci-evidence' branch
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-test-publish:
+    name: Build, test, publish (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore DiamondApiManager.sln
+
+      - name: Build (Release)
+        run: dotnet build DiamondApiManager.sln -c Release --no-restore
+
+      - name: Unit tests
+        run: dotnet test tests/DiamondApiManager.UnitTests -c Release --no-build --logger "trx;LogFileName=unit.trx" --logger "console;verbosity=normal" --results-directory artifacts/test-results
+
+      - name: Integration tests (mock company APIs)
+        run: dotnet test tests/DiamondApiManager.IntegrationTests -c Release --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" --results-directory artifacts/test-results
+
+      - name: Publish desktop app (self-contained win-x64)
+        run: dotnet publish src/DiamondApiManager.Desktop/DiamondApiManager.Desktop.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -p:DebugSymbols=false -o artifacts/publish/DiamondApiManager
+
+      - name: Publish mock API server (test tool)
+        run: dotnet publish src/DiamondApiManager.MockServer/DiamondApiManager.MockServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/publish/MockServer
+
+      - name: Start mock server and seed a realistic data folder
+        shell: pwsh
+        run: |
+          $mock = Start-Process -FilePath "artifacts/publish/MockServer/DiamondApiManager.MockServer.exe" -ArgumentList "--port","5080" -PassThru -WindowStyle Hidden
+          $mock.Id | Out-File mock.pid
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest http://127.0.0.1:5080/ -UseBasicParsing | Out-Null; break } catch { Start-Sleep -Seconds 1 } }
+          & "artifacts/publish/MockServer/DiamondApiManager.MockServer.exe" --write-sample-config "artifacts/publish/MockServer/mock-companies.json" --base-url http://127.0.0.1:5080
+          $env:DAM_SEED_DIR = "$env:RUNNER_TEMP\dam-seed\Data"
+          $env:DAM_MOCK_URL = "http://127.0.0.1:5080"
+          dotnet test tests/DiamondApiManager.IntegrationTests -c Release --no-build --filter "FullyQualifiedName~SeedForUiTests"
+          if ($LASTEXITCODE -ne 0) { throw "Seeding failed" }
+
+      - name: UI automation tests (FlaUI) against the published EXE
+        shell: pwsh
+        run: |
+          $env:DAM_APP_EXE = (Resolve-Path "artifacts/publish/DiamondApiManager/DiamondApiManager.exe").Path
+          $env:DAM_SEED_DIR = "$env:RUNNER_TEMP\dam-seed\Data"
+          $env:DAM_UI_SCREENS = "$PWD\artifacts\ui-screens"
+          dotnet test tests/DiamondApiManager.UiTests -c Release --no-build --logger "trx;LogFileName=ui.trx" --logger "console;verbosity=normal" --results-directory artifacts/test-results
+          if ($LASTEXITCODE -ne 0) { throw "UI tests failed" }
+
+      - name: Clean-runtime check - run published EXE with system .NET hidden (smoke test + screenshots)
+        shell: pwsh
+        run: |
+          dotnet build-server shutdown | Out-Null
+          Get-Process dotnet -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          $dotnetDir = "C:\Program Files\dotnet"
+          Rename-Item $dotnetDir "dotnet_hidden_for_test"
+          try {
+            $env:DOTNET_ROOT = "C:\does-not-exist"
+            $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch 'dotnet' }) -join ';'
+            if (Get-Command dotnet -ErrorAction SilentlyContinue) { throw "dotnet still on PATH" }
+            New-Item -ItemType Directory -Force artifacts/smoke | Out-Null
+            $exe = Resolve-Path "artifacts/publish/DiamondApiManager/DiamondApiManager.exe"
+            # 1) empty data folder = first run on a clean machine
+            $p = Start-Process -FilePath $exe -ArgumentList "--data","$env:RUNNER_TEMP\dam-clean\Data","--smoke-test","artifacts/smoke/first-run/result.json" -PassThru -Wait
+            Write-Host "First-run exit code: $($p.ExitCode)"; Get-Content artifacts/smoke/first-run/result.json
+            if ($p.ExitCode -ne 0) { throw "First-run smoke test failed" }
+            # 2) realistic data (mock companies, history, uploads)
+            $p = Start-Process -FilePath $exe -ArgumentList "--data","$env:RUNNER_TEMP\dam-seed\Data","--smoke-test","artifacts/smoke/with-data/result.json" -PassThru -Wait
+            Write-Host "With-data exit code: $($p.ExitCode)"; Get-Content artifacts/smoke/with-data/result.json
+            if ($p.ExitCode -ne 0) { throw "With-data smoke test failed" }
+          } finally {
+            Rename-Item "C:\Program Files\dotnet_hidden_for_test" "dotnet"
+          }
+
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          $root = "artifacts/package/DiamondApiManager-1.0.0-win-x64"
+          New-Item -ItemType Directory -Force $root | Out-Null
+          Copy-Item -Recurse artifacts/publish/DiamondApiManager/* $root
+          New-Item -ItemType Directory -Force "$root/MockServer-for-testing" | Out-Null
+          Copy-Item artifacts/publish/MockServer/* "$root/MockServer-for-testing"
+          New-Item -ItemType Directory -Force "$root/Docs" | Out-Null
+          Copy-Item docs/*.md "$root/Docs"
+          Copy-Item README.md "$root"
+          Copy-Item docs/USER_GUIDE.md "$root/USER_GUIDE.md"
+          $unexpected = Get-ChildItem $root -File | Where-Object { $_.Extension -in '.pdb', '.dll' }
+          if ($unexpected) { $unexpected | Format-Table Name; throw "Unexpected files next to the EXE" }
+          Compress-Archive -Path "$root/*" -DestinationPath "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" -Force
+          Get-ChildItem -Recurse $root | Select-Object FullName, Length | Format-Table -AutoSize
+          Get-FileHash artifacts/package/*.zip -Algorithm SHA256
+
+      - name: Create GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" --title "Diamond API Manager $tag" --prerelease --notes-file docs/RELEASE_NOTES.md
+
+      - name: Stop mock server
+        if: always()
+        shell: pwsh
+        run: if (Test-Path mock.pid) { Stop-Process -Id (Get-Content mock.pid) -Force -ErrorAction SilentlyContinue }
+
+      - name: Publish evidence (screenshots, smoke results) to the ci-evidence branch
+        if: always() && github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          git config user.name "diamond-ci"
+          git config user.email "diamond-ci@users.noreply.github.com"
+          $ev = "$env:RUNNER_TEMP\evidence"
+          git fetch --depth 1 origin ci-evidence 2>$null
+          if ($LASTEXITCODE -eq 0) { git worktree add $ev FETCH_HEAD; Push-Location $ev; git checkout -B ci-evidence; Pop-Location }
+          else { git worktree add --orphan -b ci-evidence $ev }
+          $run = Join-Path $ev ("runs/" + "${{ github.run_number }}-" + "${{ github.sha }}".Substring(0,7))
+          New-Item -ItemType Directory -Force $run | Out-Null
+          if (Test-Path artifacts/smoke) { Copy-Item -Recurse artifacts/smoke "$run/smoke" }
+          if (Test-Path artifacts/ui-screens) { Copy-Item -Recurse artifacts/ui-screens "$run/ui-screens" }
+          Get-ChildItem artifacts/test-results -Filter *.trx -ErrorAction SilentlyContinue | ForEach-Object {
+            [xml]$x = Get-Content $_.FullName
+            $c = $x.TestRun.ResultSummary.Counters
+            "$($_.Name): total=$($c.total) passed=$($c.passed) failed=$($c.failed) outcome=$($x.TestRun.ResultSummary.outcome)" | Add-Content "$run/test-summary.txt"
+            $x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -ne 'Passed' } | ForEach-Object { "  NOT PASSED: $($_.testName) - $($_.Output.ErrorInfo.Message)" } | Add-Content "$run/test-summary.txt"
+          }
+          Push-Location $ev
+          git add -A
+          git commit -q -m "Evidence for run ${{ github.run_number }} (${{ github.sha }})"
+          git push origin ci-evidence
+          Pop-Location
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: artifacts/test-results
+          if-no-files-found: ignore
+
+      - name: Upload smoke-test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: artifacts/smoke
+          if-no-files-found: ignore
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiamondApiManager-win-x64
+          path: artifacts/package/DiamondApiManager-1.0.0-win-x64.zip

@@ -1,0 +1,52 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.BackupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="980" HorizontalAlignment="Left">
+            <Border Style="{StaticResource Banner}" Margin="0,0,0,14">
+                <TextBlock Text="{Binding LastBackupText}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            </Border>
+            <UniformGrid Columns="2">
+                <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                    <StackPanel>
+                        <TextBlock Text="Back up everything" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" Text="Saves companies, API settings, field mappings, settings, history and templates into one .zip file. Credentials are included only if you choose a backup password (they are then encrypted with it)."/>
+                        <Button Style="{StaticResource Button.Primary}" Content="Create backup…" Command="{Binding CreateBackupCommand}" HorizontalAlignment="Left" Margin="0,14,0,0"
+                                AutomationProperties.AutomationId="Backup_Create"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Restore from a backup" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" Text="Replaces the current data with a backup. A safety copy of the current data is made automatically first, so nothing is lost."/>
+                        <Button Content="Restore backup…" Command="{Binding RestoreCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" AutomationProperties.AutomationId="Backup_Restore"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,14,14">
+                    <StackPanel>
+                        <TextBlock Text="Export company configuration" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" Text="Creates a .json file with all companies and their mappings – for example to set up a second computer. Credentials only with a password."/>
+                        <Button Content="Export configuration…" Command="{Binding ExportConfigCommand}" HorizontalAlignment="Left" Margin="0,14,0,0"/>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Import company configuration" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" Text="Adds companies from a configuration file (for example the mock companies supplied for testing)."/>
+                        <Button Content="Import configuration…" Command="{Binding ImportConfigCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" AutomationProperties.AutomationId="Backup_ImportConfig"/>
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Where is my data?" Style="{StaticResource Text.Section}"/>
+                    <TextBox Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" Margin="0,0,8,0"/>
+                        <Button Content="Open backups folder" Command="{Binding OpenBackupsFolderCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,34 @@
+## .NET / Visual Studio
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+TestResults/
+*.trx
+coverage*.xml
+*.coverage
+artifacts/
+publish/
+!Installer/publish/README.md
+
+## Rider / VS Code
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+## OS
+Thumbs.db
+.DS_Store
+
+## Never commit secrets or local app data
+*.secrets.json
+secrets.dat
+appsettings.Local.json

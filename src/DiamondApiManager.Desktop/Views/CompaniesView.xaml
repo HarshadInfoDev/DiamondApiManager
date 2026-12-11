@@ -1,0 +1,142 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.CompaniesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="400"/>
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="0,0,16,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Command="{Binding NewCommand}"
+                        AutomationProperties.AutomationId="Companies_Add" Margin="10,0,0,0">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource Text.Icon}" FontSize="12" Margin="0,0,8,0"/><TextBlock Text="Add company"/></StackPanel>
+                </Button>
+                <Grid>
+                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Companies_Search" Padding="30,6,8,6"/>
+                    <TextBlock Text="&#xE721;" Style="{StaticResource Text.Icon}" FontSize="12" Margin="10,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.TextMuted}" IsHitTestVisible="False"/>
+                </Grid>
+            </DockPanel>
+
+            <Grid>
+                <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True"
+                          AutomationProperties.AutomationId="Companies_Grid" RowHeight="44">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Width="44" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Button.Ghost}" Padding="4" ToolTip="Mark as favourite (shown first everywhere)"
+                                            Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                        <TextBlock Text="{Binding FavoriteGlyph}" Style="{StaticResource Text.Icon}" FontSize="14" Foreground="{DynamicResource Brush.Gold}"/>
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Company" Width="2*" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Code}" Style="{StaticResource Text.Muted}" FontSize="11.5"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="APIs" Binding="{Binding Apis}" Width="120"/>
+                        <DataGridTemplateColumn Header="Status" Width="100" SortMemberPath="IsActive">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="10" Padding="9,2" HorizontalAlignment="Left" Background="{Binding IsActive, Converter={StaticResource StatusSoftBrush}}">
+                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding IsActive, Converter={StaticResource StatusBrush}}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Created" Binding="{Binding Created}" Width="110"/>
+                        <DataGridTemplateColumn Header="" Width="230" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Style="{StaticResource Button.Ghost}" Content="API setup" ToolTip="Configure the download/upload API"
+                                                Command="{Binding DataContext.ConfigureApiCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        <Button Style="{StaticResource Button.Ghost}" Content="Mapping" ToolTip="Edit field mapping"
+                                                Command="{Binding DataContext.EditMappingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                        <Button Style="{StaticResource Button.Ghost}" Content="History" ToolTip="Integration history for this company"
+                                                Command="{Binding DataContext.ViewHistoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Rows.Count, Converter={StaticResource HasValue}, ConverterParameter=invert}">
+                    <TextBlock Text="&#xE716;" Style="{StaticResource Text.Icon}" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}"/>
+                    <TextBlock Text="No companies to show" Style="{StaticResource Text.Section}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                    <TextBlock Text="Click 'Add company' to set up your first partner." Style="{StaticResource Text.Muted}" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+        </DockPanel>
+
+        <!-- Editor -->
+        <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+            <Grid>
+                <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="New company" Style="{StaticResource Text.Section}" Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}"/>
+                    <TextBlock Text="Company details" Style="{StaticResource Text.Section}" Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}, ConverterParameter=invert}"/>
+
+                    <TextBlock Text="Company name *" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.AutomationId="Company_Name"/>
+                    <TextBlock Text="Company code * (short, unique – e.g. BRILL)" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding EditCode, UpdateSourceTrigger=PropertyChanged}" CharacterCasing="Upper" AutomationProperties.AutomationId="Company_Code"/>
+                    <TextBlock Text="Description" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding EditDescription}" TextWrapping="Wrap" AcceptsReturn="True" Height="54" VerticalContentAlignment="Top" AutomationProperties.AutomationId="Company_Description"/>
+                    <TextBlock Text="Contact information (optional)" Style="{StaticResource Text.Label}"/>
+                    <TextBox Text="{Binding EditContact}" AutomationProperties.AutomationId="Company_Contact"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Default markup % (optional)" Style="{StaticResource Text.Label}"
+                                       ToolTip="Automatically added to the original price of diamonds downloaded from this company. You can still change it per download."/>
+                            <TextBox Text="{Binding EditDefaultMarkup, TargetNullValue=''}" AutomationProperties.AutomationId="Company_DefaultMarkup"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Default currency" Style="{StaticResource Text.Label}"/>
+                            <TextBox Text="{Binding EditCurrency}" CharacterCasing="Upper" MaxLength="3"/>
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox Content="Active (can be used for downloads and uploads)" IsChecked="{Binding EditActive}" Margin="0,12,0,0" AutomationProperties.AutomationId="Company_Active"/>
+
+                    <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}"
+                            Visibility="{Binding EditError, Converter={StaticResource HasValue}}">
+                        <TextBlock Text="{Binding EditError}" TextWrapping="Wrap" AutomationProperties.AutomationId="Company_Error"/>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <Button Style="{StaticResource Button.Primary}" Content="Save" Command="{Binding SaveCommand}" MinWidth="90" AutomationProperties.AutomationId="Company_Save"/>
+                        <Button Content="Cancel" Command="{Binding CancelEditCommand}" Margin="8,0,0,0" MinWidth="80"/>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" Margin="0,18,0,0">
+                        <Separator Background="{DynamicResource Brush.Border}" Margin="0,0,0,12"/>
+                        <WrapPanel>
+                            <Button Content="Configure API…" Command="{Binding ConfigureApiCommand}" Margin="0,0,8,8"/>
+                            <Button Content="Field mapping…" Command="{Binding EditMappingCommand}" Margin="0,0,8,8"/>
+                            <Button Content="View history" Command="{Binding ViewHistoryCommand}" Margin="0,0,8,8"/>
+                            <Button Content="Activate / deactivate" Command="{Binding ToggleActiveCommand}" Margin="0,0,8,8"/>
+                            <Button Content="Delete…" Style="{StaticResource Button.Danger}" Command="{Binding DeleteCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Company_Delete"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding IsEditing, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                    <TextBlock Text="Select a company to see and edit its details, or add a new one." Style="{StaticResource Text.Muted}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

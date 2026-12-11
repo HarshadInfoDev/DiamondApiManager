@@ -1,0 +1,202 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.DownloadView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============ Search ============ -->
+        <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Company" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                    <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="300"
+                              AutomationProperties.AutomationId="Download_Company"/>
+                    <TextBlock Text="How many" VerticalAlignment="Center" FontWeight="SemiBold" Margin="18,0,10,0"/>
+                    <TextBox Text="{Binding MaxCount}" Width="80" AutomationProperties.AutomationId="Download_Count"/>
+                </StackPanel>
+
+                <WrapPanel Margin="0,6,0,0">
+                    <WrapPanel.Resources>
+                        <Style TargetType="StackPanel"><Setter Property="Margin" Value="0,0,10,0"/><Setter Property="Width" Value="108"/></Style>
+                    </WrapPanel.Resources>
+                    <StackPanel><TextBlock Text="Carat from" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.CaratMin, TargetNullValue=''}" AutomationProperties.AutomationId="Filter_CaratMin"/></StackPanel>
+                    <StackPanel><TextBlock Text="Carat to" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.CaratMax, TargetNullValue=''}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Shape" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Shape}" AutomationProperties.AutomationId="Filter_Shape"/></StackPanel>
+                    <StackPanel><TextBlock Text="Color" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Color}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Clarity" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Clarity}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Cut" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Cut}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Polish" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Polish}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Price from" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.PriceMin, TargetNullValue=''}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Price to" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.PriceMax, TargetNullValue=''}"/></StackPanel>
+                    <StackPanel Width="140"><TextBlock Text="Certificate no." Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.CertificateNumber}"/></StackPanel>
+                    <StackPanel><TextBlock Text="Availability" Style="{StaticResource Text.Label}"/><TextBox Text="{Binding Criteria.Availability}"/></StackPanel>
+                </WrapPanel>
+
+                <WrapPanel Margin="0,12,0,0">
+                    <Button Style="{StaticResource Button.Primary}" Command="{Binding FetchCommand}" MinWidth="150" AutomationProperties.AutomationId="Download_Fetch"
+                            IsEnabled="{Binding IsFetching, Converter={StaticResource InverseBool}}" Margin="0,0,8,6">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" Style="{StaticResource Text.Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Fetch diamonds"/></StackPanel>
+                    </Button>
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,6" Visibility="{Binding IsFetching, Converter={StaticResource BoolToVis}}"
+                            AutomationProperties.AutomationId="Download_Cancel"/>
+                    <Button Content="Clear filters" Style="{StaticResource Button.Ghost}" Command="{Binding ClearFiltersCommand}" Margin="0,0,24,6"/>
+                    <TextBlock Text="Saved searches" VerticalAlignment="Center" Style="{StaticResource Text.Muted}" Margin="0,0,8,6"/>
+                    <ComboBox ItemsSource="{Binding SavedSearches}" SelectedItem="{Binding SelectedSavedSearch}" DisplayMemberPath="Name" Width="160"
+                              ToolTip="Load a saved search" Margin="0,0,4,6"/>
+                    <Button Style="{StaticResource Button.Ghost}" Content="Delete" Command="{Binding DeleteSearchCommand}" Margin="0,0,12,6"/>
+                    <TextBox Text="{Binding NewSearchName, UpdateSourceTrigger=PropertyChanged}" Width="140" ToolTip="Name for saving the current filters" Margin="0,0,6,6"/>
+                    <Button Content="Save search" Command="{Binding SaveSearchCommand}" Margin="0,0,0,6"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding SupportedFiltersText}" Style="{StaticResource Text.Muted}" FontSize="12" Margin="0,2,0,0"/>
+                <StackPanel Visibility="{Binding IsFetching, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                    <ProgressBar IsIndeterminate="True"/>
+                    <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" AutomationProperties.AutomationId="Download_Progress"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ============ Results toolbar ============ -->
+        <WrapPanel Grid.Row="1" Margin="0,0,0,4" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
+            <Grid Width="230" Margin="0,0,12,6">
+                <TextBox Text="{Binding GridSearch, UpdateSourceTrigger=PropertyChanged, Delay=250}" Padding="28,5,8,5" AutomationProperties.AutomationId="Download_GridSearch"
+                         ToolTip="Search stock number, certificate, shape, color, clarity or lab"/>
+                <TextBlock Text="&#xE721;" Style="{StaticResource Text.Icon}" FontSize="12" Margin="9,0,0,0" HorizontalAlignment="Left" Foreground="{DynamicResource Brush.TextMuted}" IsHitTestVisible="False"/>
+            </Grid>
+            <CheckBox Content="Only rows with problems" IsChecked="{Binding ShowInvalidOnly}" Margin="0,0,16,6"/>
+            <TextBlock Text="{Binding ResultSummary}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,24,6" AutomationProperties.AutomationId="Download_Summary"/>
+            <Button Content="Export Excel" Command="{Binding ExportCommand}" CommandParameter="xlsx" Margin="0,0,6,6" AutomationProperties.AutomationId="Download_ExportExcel"/>
+            <Button Content="Export CSV" Command="{Binding ExportCommand}" CommandParameter="csv" Margin="0,0,6,6" AutomationProperties.AutomationId="Download_ExportCsv"/>
+            <Button Content="Upload these to a company…" Command="{Binding SendToUploadCommand}" Margin="0,0,0,6"/>
+        </WrapPanel>
+
+        <!-- ============ Results + margin ============ -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="300"/>
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Margin="0,0,14,0">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                        <TextBlock Text="Rows per page" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Text.Muted}"/>
+                        <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" Width="80"/>
+                        <Button Content="&#x2039; Previous" Command="{Binding PrevPageCommand}" Margin="10,0,6,0"/>
+                        <Button Content="Next &#x203A;" Command="{Binding NextPageCommand}" AutomationProperties.AutomationId="Download_NextPage"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding PageText}" VerticalAlignment="Center" Style="{StaticResource Text.Muted}" AutomationProperties.AutomationId="Download_PageText"/>
+                </DockPanel>
+
+                <Grid>
+                    <DataGrid x:Name="ResultsGrid" ItemsSource="{Binding PageItems}" IsReadOnly="False" AutomationProperties.AutomationId="Download_Grid"
+                              Sorting="Grid_Sorting" CellEditEnding="Grid_CellEditEnding" SelectionChanged="Grid_SelectionChanged" FrozenColumnCount="2">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsValid}" Value="False">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Stock #" Binding="{Binding StockNumber}" IsReadOnly="True" SortMemberPath="StockNumber" Width="100"/>
+                            <DataGridTextColumn Header="Shape" Binding="{Binding Shape}" IsReadOnly="True" SortMemberPath="Shape"/>
+                            <DataGridTextColumn Header="Carat" Binding="{Binding Carat}" IsReadOnly="True" SortMemberPath="Carat"/>
+                            <DataGridTextColumn Header="Color" Binding="{Binding Color}" IsReadOnly="True" SortMemberPath="Color"/>
+                            <DataGridTextColumn Header="Clarity" Binding="{Binding Clarity}" IsReadOnly="True" SortMemberPath="Clarity"/>
+                            <DataGridTextColumn Header="Cut" Binding="{Binding Cut}" IsReadOnly="True" SortMemberPath="Cut"/>
+                            <DataGridTextColumn Header="Pol" Binding="{Binding Polish}" IsReadOnly="True" SortMemberPath="Polish"/>
+                            <DataGridTextColumn Header="Sym" Binding="{Binding Symmetry}" IsReadOnly="True" SortMemberPath="Symmetry"/>
+                            <DataGridTextColumn Header="Fluor" Binding="{Binding Fluorescence}" IsReadOnly="True" SortMemberPath="Fluorescence"/>
+                            <DataGridTextColumn Header="Lab" Binding="{Binding Lab}" IsReadOnly="True" SortMemberPath="Lab"/>
+                            <DataGridTextColumn Header="Certificate" Binding="{Binding CertificateNumber}" IsReadOnly="True" SortMemberPath="CertificateNumber"/>
+                            <DataGridTextColumn Header="Original price" Binding="{Binding Price, StringFormat=N2}" IsReadOnly="True" SortMemberPath="Price">
+                                <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="HorizontalAlignment" Value="Right"/></Style></DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Markup %" SortMemberPath="MarkupPercent" Width="85">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding MarkupPercent, StringFormat='0.##'}" HorizontalAlignment="Right" ToolTip="Double-click to set an individual markup for this diamond"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate><TextBox Text="{Binding MarkupPercent, Mode=OneTime}" Tag="markup" Padding="2"/></DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Final price" SortMemberPath="FinalPrice" Width="110">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding FinalPrice, StringFormat=N2}" HorizontalAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"
+                                                   ToolTip="Double-click to type a manual final price"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                                <DataGridTemplateColumn.CellEditingTemplate>
+                                    <DataTemplate><TextBox Text="{Binding FinalPrice, Mode=OneTime}" Tag="final" Padding="2"/></DataTemplate>
+                                </DataGridTemplateColumn.CellEditingTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Profit %" Binding="{Binding ProfitMarginPercent, StringFormat='0.##'}" IsReadOnly="True" SortMemberPath="ProfitMarginPercent"/>
+                            <DataGridTextColumn Header="Cur." Binding="{Binding Currency}" IsReadOnly="True" SortMemberPath="Currency"/>
+                            <DataGridTextColumn Header="Availability" Binding="{Binding Availability}" IsReadOnly="True" SortMemberPath="Availability"/>
+                            <DataGridTextColumn Header="Problems" Binding="{Binding ValidationSummary}" IsReadOnly="True" CanUserSort="False" Width="260">
+                                <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding ValidationSummary}"/></Style></DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="&#xE896;" Style="{StaticResource Text.Icon}" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}"/>
+                        <TextBlock Text="No diamonds yet" Style="{StaticResource Text.Section}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
+                        <TextBlock Text="Choose a company, set filters if you like, and click 'Fetch diamonds'." Style="{StaticResource Text.Muted}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
+            <!-- ============ Margin panel ============ -->
+            <Border Grid.Column="1" Style="{StaticResource Card}" IsEnabled="{Binding HasResults}" Padding="16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="Pricing (markup)" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Text="{Binding MarkupExplanation}" Style="{StaticResource Text.Muted}" FontSize="12"/>
+
+                        <TextBlock Text="Markup % for all diamonds" Style="{StaticResource Text.Label}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Content="Apply markup" Command="{Binding ApplyMarkupCommand}" Margin="8,0,0,0"
+                                    AutomationProperties.AutomationId="Margin_Apply"/>
+                            <TextBox Text="{Binding CommonMarkup, TargetNullValue=''}" AutomationProperties.AutomationId="Margin_Percent"/>
+                        </DockPanel>
+                        <CheckBox Content="Only the rows I selected" IsChecked="{Binding ApplyToSelectedOnly}" Margin="0,8,0,0"/>
+                        <CheckBox Content="Also replace individual markups" IsChecked="{Binding OverwriteIndividual}"/>
+
+                        <TextBlock Text="Want a profit margin instead?" Style="{StaticResource Text.Label}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Calculate markup" Command="{Binding UseTargetMarginCommand}" Margin="8,0,0,0"/>
+                            <TextBox Text="{Binding TargetMargin, TargetNullValue=''}" ToolTip="Target profit margin % – e.g. 20 gives a 25% markup"/>
+                        </DockPanel>
+
+                        <TextBlock Text="Fixed amount (+ or −)" Style="{StaticResource Text.Label}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Apply amount" Command="{Binding ApplyFixedAdjustmentCommand}" Margin="8,0,0,0"/>
+                            <TextBox Text="{Binding FixedAdjustment, TargetNullValue=''}" ToolTip="Added after the markup, e.g. 25 or -10"/>
+                        </DockPanel>
+
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Content="Use company default" Command="{Binding ApplyCompanyDefaultCommand}" Margin="0,0,8,8"/>
+                            <Button Content="Reset to original prices" Style="{StaticResource Button.Danger}" Command="{Binding ResetPricesCommand}" Margin="0,0,8,8"
+                                    AutomationProperties.AutomationId="Margin_Reset"/>
+                        </WrapPanel>
+
+                        <TextBlock Text="Tip: double-click a cell in 'Markup %' or 'Final price' to change one diamond. Original prices are never changed." Style="{StaticResource Text.Muted}" FontSize="12" Margin="0,4,0,0"/>
+
+                        <Border Style="{StaticResource Banner}" Margin="0,12,0,0" Visibility="{Binding PricingSummary, Converter={StaticResource HasValue}}">
+                            <TextBlock Text="{Binding PricingSummary}" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.AutomationId="Margin_Summary"/>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>
