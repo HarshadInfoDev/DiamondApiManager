@@ -57,8 +57,8 @@ public sealed partial class DashboardViewModel(ICompanyRepository companies, IAp
         Health.Clear();
         foreach (var c in list.Take(12))
         {
-            var lastGet = entries.FirstOrDefault(e => e.CompanyId == c.Id && (e.Category is HistoryCategory.GetRequest or HistoryCategory.Download));
-            var lastPost = entries.FirstOrDefault(e => e.CompanyId == c.Id && (e.Category is HistoryCategory.PostRequest or HistoryCategory.Upload) && !e.TestMode);
+            var lastGet = entries.FirstOrDefault(e => e.CompanyId == c.Id && e.Category == HistoryCategory.Download); // one summary per download run
+            var lastPost = entries.FirstOrDefault(e => e.CompanyId == c.Id && e.Category == HistoryCategory.Upload && e.Method == "POST" && !e.TestMode); // upload run summary
             Health.Add(new CompanyHealth(c.Name, c.Code, c.IsActive,
                 !c.HasGet ? "No GET API" : lastGet is null ? "Not used yet" : $"{lastGet.Status} · {lastGet.Timestamp.LocalDateTime:dd MMM HH:mm}",
                 c.HasGet ? lastGet?.Status : null,

@@ -32,61 +32,70 @@ This file is the living checklist for the project. It is updated at the end of e
 - [x] CI pipeline proven on Windows runner
 
 ### Phase 1: Foundation
-- [ ] Solution + 4 source projects + test projects + mock server
-- [ ] MVVM (CommunityToolkit.Mvvm) + DI (Microsoft.Extensions.Hosting)
-- [ ] Local storage root `%LOCALAPPDATA%\DiamondApiManager\Data`, first-run initialization
-- [ ] Main window, navigation, light/dark theme
-- [ ] Dashboard
+- [x] Solution + 4 source projects + test projects + mock server
+- [x] MVVM (CommunityToolkit.Mvvm) + DI (Microsoft.Extensions.Hosting)
+- [x] Local storage root `%LOCALAPPDATA%\DiamondApiManager\Data`, first-run initialization
+- [x] Main window, navigation, light/dark theme
+- [x] Dashboard
 
 ### Phase 2: Company and API management
-- [ ] Company CRUD, activate/deactivate, favorites, search, delete confirmation
-- [ ] GET and POST configuration (independent, optional)
-- [ ] Auth providers: None, API Key (header/query), Bearer, Basic, OAuth2 client credentials
-- [ ] DPAPI secret store, masked inputs
-- [ ] Test Connection / Test Authentication / Test GET / Test POST (explicit test mode only)
+- [x] Company CRUD, activate/deactivate, favorites, search, delete confirmation
+- [x] GET and POST configuration (independent, optional)
+- [x] Auth providers: None, API Key (header/query), Bearer, Basic, OAuth2 client credentials
+- [x] DPAPI secret store, masked inputs
+- [x] Test Connection / Test Authentication / Test GET / Test POST (explicit test mode only)
 
 ### Phase 3: Mapping engine
-- [ ] Canonical diamond model and field registry
-- [ ] Source JSON to canonical and canonical to destination JSON
-- [ ] Nested paths, arrays, type conversion, defaults, nulls, required, value maps
-- [ ] Validation rules
-- [ ] Visual mapping screen with live preview
-- [ ] Mapping import/export
+- [x] Canonical diamond model and field registry
+- [x] Source JSON to canonical and canonical to destination JSON
+- [x] Nested paths, arrays, type conversion, defaults, nulls, required, value maps
+- [x] Validation rules
+- [x] Visual mapping screen with live preview
+- [x] Mapping import/export
 
 ### Phase 4: GET and margin
-- [ ] Download screen: company, filters (only supported filters sent), count, fetch/cancel
-- [ ] Pagination: page number, offset/limit, next-link/cursor
-- [ ] Grid: search, sort, paging, export Excel/CSV
-- [ ] Margin engine: common %, per diamond, company default, fixed amount, manual override, reset, preview
+- [x] Download screen: company, filters (only supported filters sent), count, fetch/cancel
+- [x] Pagination: page number, offset/limit, next-link/cursor
+- [x] Grid: search, sort, paging, export Excel/CSV
+- [x] Margin engine: common %, per diamond, company default, fixed amount, manual override, reset, preview
 
 ### Phase 5: Excel and CSV
-- [ ] XLSX/CSV import and export, header and type validation, duplicate detection, error highlighting
-- [ ] Generic and company-specific templates
+- [x] XLSX/CSV import and export, header and type validation, duplicate detection, error highlighting
+- [x] Generic and company-specific templates
 
 ### Phase 6: POST and upload
-- [ ] Upload screen: file, column mapping, validation, JSON preview, confirmation
-- [ ] Single object / array / envelope payloads, batch size
-- [ ] Record-wise results, partial failures, idempotency keys, safe retry, duplicate ledger
-- [ ] Result report export
+- [x] Upload screen: file, column mapping, validation, JSON preview, confirmation
+- [x] Single object / array / envelope payloads, batch size
+- [x] Record-wise results, partial failures, idempotency keys, safe retry, duplicate ledger
+- [x] Result report export
 
 ### Phase 7: Logs and reliability
-- [ ] API history with filters, sanitized request/response viewer
-- [ ] Serilog rolling file logs with secret masking
-- [ ] Backup/restore (secrets only with password-based encryption)
-- [ ] Atomic writes, `.bak` backups, corrupt-file recovery
+- [x] API history with filters, sanitized request/response viewer
+- [x] Serilog rolling file logs with secret masking
+- [x] Backup/restore (secrets only with password-based encryption)
+- [x] Atomic writes, `.bak` backups, corrupt-file recovery
 
 ### Phase 8: Full testing
-- [ ] Unit tests for all areas listed in section 7 of the brief
-- [ ] Integration tests against the mock server (Company A bearer, Company B API key)
-- [ ] Scenarios 1 to 5 as automated tests
-- [ ] UI automation (FlaUI) with screenshots as CI artifacts
+- [x] Unit tests for all areas listed in section 7 of the brief
+- [x] Integration tests against the mock server (Company A bearer, Company B API key)
+- [x] Scenarios 1 to 5 as automated tests
+- [x] UI automation (FlaUI) with screenshots as CI artifacts
 
 ### Phase 9: Delivery
-- [ ] Self-contained win-x64 publish, icon, version
-- [ ] Clean-runtime verification (system .NET hidden on runner)
-- [ ] ZIP package (+ mock server tool + sample mock configuration)
-- [ ] Docs: README, ARCHITECTURE, USER_GUIDE, API_CONFIGURATION_GUIDE, COMPANY_MAPPING_GUIDE, BUILD_AND_DEPLOYMENT, TEST_REPORT
-- [ ] PR merged, main build verified
+- [x] Self-contained win-x64 publish, icon, version
+- [x] Clean-runtime verification (system .NET hidden on runner)
+- [x] ZIP package (+ mock server tool + sample mock configuration)
+- [x] Docs: README, ARCHITECTURE, USER_GUIDE, API_CONFIGURATION_GUIDE, COMPANY_MAPPING_GUIDE, BUILD_AND_DEPLOYMENT, TEST_REPORT
+- [x] PR merged, main build verified
+
+## Deviations and decisions (with reasons)
+- **No separate `Mappings/` folder.** Mappings are stored inside each company file, so a company and its mapping are always saved together atomically. Mappings can still be exported and imported as separate files.
+- **No MSI installer.** The app is a self-contained, xcopy-deployable folder (no admin rights needed). An installer was optional; the ZIP was chosen for simplicity and reliability.
+- **UI tests use environment-variable hooks for file dialogs.** Native Windows file dialogs cannot be driven reliably by UI automation. The app reads `DIAMONDAPIMANAGER_TEST_*` variables only when they are set, and they are never set on user machines.
+- **The mock server is a separate executable**, so no mock code or sample companies ship inside the application.
+
+## Manual UI verification
+Screenshots of every page (light and dark theme, empty and with data) and of each UI-test step are produced on every CI run and committed to the `ci-evidence` branch. Reviewing them found and fixed: invisible status pills, a window larger than small screens, overlapping toolbars, collapsed grid columns, and a dashboard list with zero-width columns.
 
 ## Items that need real company documentation
 Real endpoints, auth details, payload schemas and the meaning of each company's response codes. The app is built so that these are entered as configuration and not code. See `docs/API_CONFIGURATION_GUIDE.md`.
