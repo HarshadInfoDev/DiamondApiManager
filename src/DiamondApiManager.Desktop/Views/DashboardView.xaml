@@ -92,7 +92,7 @@
                             <TextBlock DockPanel.Dock="Right" Text="{Binding TimeText}" Style="{StaticResource Text.Muted}" Margin="10,0,0,0"/>
                             <StackPanel>
                                 <TextBlock Text="{Binding Company}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Text}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
+                                <TextBlock Text="{Binding Text}" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
                             </StackPanel>
                         </DockPanel>
                     </DataTemplate>
@@ -125,25 +125,21 @@
                         <ItemsControl ItemsSource="{Binding Health}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,5">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="170"/>
-                                            <ColumnDefinition Width="170"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Style="{StaticResource Text.Muted}"><Run Text="{Binding Code, Mode=OneWay}"/><Run Text="{Binding Active, Mode=OneWay, StringFormat=' · active: {0}'}"/></TextBlock>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" Fill="{Binding GetStatus, Converter={StaticResource StatusBrush}}"/>
-                                            <TextBlock Text="{Binding GetText, StringFormat='GET: {0}'}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse Width="8" Height="8" Margin="0,0,6,0" Fill="{Binding PostStatus, Converter={StaticResource StatusBrush}}"/>
-                                            <TextBlock Text="{Binding PostText, StringFormat='POST: {0}'}" Style="{StaticResource Text.Muted}" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                    </Grid>
+                                    <StackPanel Margin="0,5,0,7">
+                                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Name, Mode=OneWay}"/><Run Text="  ·  " Foreground="{DynamicResource Brush.TextMuted}"/><Run Text="{Binding Code, Mode=OneWay}" Foreground="{DynamicResource Brush.TextMuted}" FontWeight="Normal"/>
+                                        </TextBlock>
+                                        <WrapPanel Margin="0,3,0,0">
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,18,0">
+                                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" Fill="{Binding GetStatus, Converter={StaticResource StatusBrush}}"/>
+                                                <TextBlock Text="{Binding GetText, StringFormat='Download: {0}'}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="8" Height="8" Margin="0,0,6,0" Fill="{Binding PostStatus, Converter={StaticResource StatusBrush}}"/>
+                                                <TextBlock Text="{Binding PostText, StringFormat='Upload: {0}'}" Foreground="{DynamicResource Brush.TextMuted}"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

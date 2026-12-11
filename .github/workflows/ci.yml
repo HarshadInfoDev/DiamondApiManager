@@ -3,6 +3,7 @@ name: Windows build, test and publish
 on:
   push:
     branches: [ main, 'feature/**' ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -44,7 +45,7 @@ jobs:
         run: dotnet test tests/DiamondApiManager.IntegrationTests -c Release --no-build --logger "trx;LogFileName=integration.trx" --logger "console;verbosity=normal" --results-directory artifacts/test-results
 
       - name: Publish desktop app (self-contained win-x64)
-        run: dotnet publish src/DiamondApiManager.Desktop/DiamondApiManager.Desktop.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/DiamondApiManager
+        run: dotnet publish src/DiamondApiManager.Desktop/DiamondApiManager.Desktop.csproj -c Release -r win-x64 --self-contained true -p:DebugType=none -p:DebugSymbols=false -o artifacts/publish/DiamondApiManager
 
       - name: Publish mock API server (test tool)
         run: dotnet publish src/DiamondApiManager.MockServer/DiamondApiManager.MockServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:DebugType=none -o artifacts/publish/MockServer
@@ -103,11 +104,24 @@ jobs:
           Copy-Item -Recurse artifacts/publish/DiamondApiManager/* $root
           New-Item -ItemType Directory -Force "$root/MockServer-for-testing" | Out-Null
           Copy-Item artifacts/publish/MockServer/* "$root/MockServer-for-testing"
-          Copy-Item docs/*.md "$root" -ErrorAction SilentlyContinue
-          Copy-Item README.md "$root" -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$root/Docs" | Out-Null
+          Copy-Item docs/*.md "$root/Docs"
+          Copy-Item README.md "$root"
+          Copy-Item docs/USER_GUIDE.md "$root/USER_GUIDE.md"
+          $unexpected = Get-ChildItem $root -File | Where-Object { $_.Extension -in '.pdb', '.dll' }
+          if ($unexpected) { $unexpected | Format-Table Name; throw "Unexpected files next to the EXE" }
           Compress-Archive -Path "$root/*" -DestinationPath "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" -Force
           Get-ChildItem -Recurse $root | Select-Object FullName, Length | Format-Table -AutoSize
           Get-FileHash artifacts/package/*.zip -Algorithm SHA256
+
+      - name: Create GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" --title "Diamond API Manager $tag" --prerelease --notes-file docs/RELEASE_NOTES.md
 
       - name: Stop mock server
         if: always()
@@ -115,7 +129,7 @@ jobs:
         run: if (Test-Path mock.pid) { Stop-Process -Id (Get-Content mock.pid) -Force -ErrorAction SilentlyContinue }
 
       - name: Publish evidence (screenshots, smoke results) to the ci-evidence branch
-        if: always() && github.event_name == 'push'
+        if: always() && github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           git config user.name "diamond-ci"
