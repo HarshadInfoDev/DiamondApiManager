@@ -1,6 +1,14 @@
-# Diamond API Manager 1.0.0 (release candidate)
+# Diamond API Manager 1.0.0
 
-**Download:** `DiamondApiManager-1.0.0-win-x64.zip`. Extract it and run `DiamondApiManager.exe`. Windows 10/11 x64. No .NET installation needed.
+Windows 10/11 (64-bit). No .NET installation needed.
+
+| File | What it is |
+|---|---|
+| `DiamondApiManager-1.0.0-win-x64.zip` | **Recommended.** The application, the user guide, all documentation and the mock companies for testing |
+| `DiamondApiManager.exe` | The application on its own (the same file as inside the ZIP) |
+| `SHA256SUMS.txt` | Checksums to verify the downloads |
+
+Extract the ZIP and double-click `DiamondApiManager.exe`. The first steps are in `USER_GUIDE.md`, and testing with the mock companies is in its section 10.
 
 ## What's included
 - Dashboard with totals, recent downloads/uploads/errors and company integration status
