@@ -1,0 +1,123 @@
+using System.Diagnostics;
+using FlaUI.Core;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Capturing;
+using FlaUI.Core.Input;
+using FlaUI.Core.Tools;
+using FlaUI.Core.WindowsAPI;
+using FlaUI.UIA3;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace DiamondApiManager.UiTests;
+
+/// <summary>Launches the published DiamondApiManager.exe and drives it through Windows UI Automation.</summary>
+public sealed class AppDriver : IDisposable
+{
+    public static string? ExePath => Environment.GetEnvironmentVariable("DAM_APP_EXE");
+    public static string ScreenshotDir => Environment.GetEnvironmentVariable("DAM_UI_SCREENS") ?? Path.Combine(Path.GetTempPath(), "dam-ui-screens");
+
+    private readonly UIA3Automation _automation = new();
+    public FlaUI.Core.Application App { get; }
+    public Window Window { get; }
+    public string DataDir { get; }
+    private int _shot;
+    private readonly string _prefix;
+
+    public AppDriver(string dataDir, string prefix, IDictionary<string, string>? env = null)
+    {
+        DataDir = dataDir;
+        _prefix = prefix;
+        var psi = new ProcessStartInfo(ExePath!, $"--data \"{dataDir}\"") { UseShellExecute = false };
+        psi.Environment["DIAMONDAPIMANAGER_TEST_AUTOCONFIRM"] = "1";
+        foreach (var (k, v) in env ?? new Dictionary<string, string>()) psi.Environment[k] = v;
+        App = FlaUI.Core.Application.Launch(psi);
+        Window = App.GetMainWindow(_automation, TimeSpan.FromSeconds(60))
+                 ?? throw new InvalidOperationException("Main window did not appear.");
+        Directory.CreateDirectory(ScreenshotDir);
+    }
+
+    public AutomationElement Find(string automationId, int timeoutSeconds = 15)
+    {
+        var result = Retry.WhileNull(() => Window.FindFirstDescendant(cf => cf.ByAutomationId(automationId)),
+            TimeSpan.FromSeconds(timeoutSeconds), TimeSpan.FromMilliseconds(200));
+        return result.Result ?? throw new InvalidOperationException($"Element '{automationId}' not found.");
+    }
+
+    public void Navigate(string key)
+    {
+        var item = Find("Nav_" + key).AsListBoxItem();
+        item.Select();
+        Retry.WhileFalse(() => PageTitle().Length > 0, TimeSpan.FromSeconds(10));
+        Thread.Sleep(600);
+    }
+
+    public string PageTitle() => Window.FindFirstDescendant(cf => cf.ByAutomationId("PageTitle"))?.Name ?? "";
+
+    public string Banner() => Window.FindFirstDescendant(cf => cf.ByAutomationId("BannerText"))?.Name ?? "";
+
+    public void Click(string automationId) => Find(automationId).AsButton().Invoke();
+
+    /// <summary>Types into a text box (keyboard, so bindings update like a real user) and leaves the field.</summary>
+    public void Type(string automationId, string text)
+    {
+        var box = Find(automationId).AsTextBox();
+        box.Focus();
+        box.Text = string.Empty;
+        box.Enter(text);
+        Keyboard.Press(VirtualKeyShort.TAB);
+        Thread.Sleep(150);
+    }
+
+    public void SelectCombo(string automationId, string itemText)
+    {
+        var combo = Find(automationId).AsComboBox();
+        combo.Select(itemText);
+        Retry.WhileFalse(() => combo.SelectedItem?.Name == itemText, TimeSpan.FromSeconds(5));
+        Thread.Sleep(300);
+    }
+
+    public bool WaitFor(Func<bool> condition, int seconds = 30) =>
+        Retry.WhileFalse(() =>
+        {
+            try { return condition(); }
+            catch (Exception) { return false; }
+        }, TimeSpan.FromSeconds(seconds), TimeSpan.FromMilliseconds(300)).Result;
+
+    public string Shot(string name)
+    {
+        var path = Path.Combine(ScreenshotDir, $"{_prefix}-{++_shot:00}-{name}.png");
+        try { Capture.Element(Window).ToFile(path); } catch (Exception) { /* screenshots are evidence only */ }
+        return path;
+    }
+
+    public void Close()
+    {
+        try
+        {
+            Window.Close();
+        }
+        catch (Exception) { }
+        var sw = Stopwatch.StartNew();
+        while (!App.HasExited && sw.Elapsed < TimeSpan.FromSeconds(15)) Thread.Sleep(200);
+    }
+
+    public void Dispose()
+    {
+        if (!App.HasExited) { try { App.Kill(); } catch (Exception) { } }
+        App.Dispose();
+        _automation.Dispose();
+    }
+
+    public static string CopySeed(string name)
+    {
+        var seed = Environment.GetEnvironmentVariable("DAM_SEED_DIR") ?? throw new InvalidOperationException("DAM_SEED_DIR not set");
+        var target = Path.Combine(Path.GetTempPath(), "dam-ui", name + "-" + Guid.NewGuid().ToString("N")[..6], "Data");
+        foreach (var dir in Directory.GetDirectories(seed, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(dir.Replace(seed, target));
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(seed, "*", SearchOption.AllDirectories))
+            File.Copy(file, file.Replace(seed, target), true);
+        return target;
+    }
+}

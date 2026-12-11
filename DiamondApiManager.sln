@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.UnitTests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.IntegrationTests", "tests\DiamondApiManager.IntegrationTests\DiamondApiManager.IntegrationTests.csproj", "{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DiamondApiManager.UiTests", "tests\DiamondApiManager.UiTests\DiamondApiManager.UiTests.csproj", "{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -55,6 +57,10 @@ Global
 		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -67,5 +73,6 @@ Global
 		{63023DF6-FFDD-57C2-8C68-1B9BE7A9EBE7} = {98E96EA5-60A4-5D25-83CB-1589A3FC7F36}
 		{168BDF9C-AB30-5CBC-BB60-C1BCB693F022} = {1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}
 		{18941C8B-0F8A-5561-B1AA-A8D1F44974E8} = {1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}
+		{F227A7B7-A9EB-5361-A31F-24B4EE32E3FA} = {1F078B1C-CB0C-5600-AE5E-F54A9F73AC58}
 	EndGlobalSection
 EndGlobal

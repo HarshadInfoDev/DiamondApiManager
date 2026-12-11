@@ -427,6 +427,8 @@
 
     <!-- Sidebar navigation item -->
     <Style x:Key="NavItem" TargetType="ListBoxItem">
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}"/>
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title}"/>
         <Setter Property="Foreground" Value="{DynamicResource Brush.SidebarText}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">

@@ -30,11 +30,11 @@ public class SeedForUiTests
         var fromB = await download.FetchAsync(b, new SearchCriteria(), 80, null, CancellationToken.None);
         Assert.True(fromB.Success, fromB.Error);
 
-        foreach (var d in fromA.Diamonds) d.ApplyMarkup(5m, MarkupSource.Common);
+        // Re-list 20 of Company B's own diamonds (B's default 3% markup applied) – one with bad data so the report shows a rejection.
         var upload = host.Get<UploadService>();
-        var toB = fromA.Diamonds.Take(20).ToList();
-        toB[3].Color = "Blue"; // one rejected record for a realistic report
-        var s = await upload.PrepareAsync(b, toB, new UploadOptions { SourceFile = "Downloaded from Mock Company A" });
+        var toB = fromB.Diamonds.Take(20).ToList();
+        toB[3].Color = "Blue";
+        var s = await upload.PrepareAsync(b, toB, new UploadOptions { SourceFile = "Re-listing from Mock Company B" });
         await upload.SendAsync(b, s, null, CancellationToken.None);
         Assert.Equal(19, s.SuccessCount);
     }

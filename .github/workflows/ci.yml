@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # only used to publish screenshots/test evidence to the 'ci-evidence' branch
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -61,6 +61,15 @@ jobs:
           dotnet test tests/DiamondApiManager.IntegrationTests -c Release --no-build --filter "FullyQualifiedName~SeedForUiTests"
           if ($LASTEXITCODE -ne 0) { throw "Seeding failed" }
 
+      - name: UI automation tests (FlaUI) against the published EXE
+        shell: pwsh
+        run: |
+          $env:DAM_APP_EXE = (Resolve-Path "artifacts/publish/DiamondApiManager/DiamondApiManager.exe").Path
+          $env:DAM_SEED_DIR = "$env:RUNNER_TEMP\dam-seed\Data"
+          $env:DAM_UI_SCREENS = "$PWD\artifacts\ui-screens"
+          dotnet test tests/DiamondApiManager.UiTests -c Release --no-build --logger "trx;LogFileName=ui.trx" --logger "console;verbosity=normal" --results-directory artifacts/test-results
+          if ($LASTEXITCODE -ne 0) { throw "UI tests failed" }
+
       - name: Clean-runtime check - run published EXE with system .NET hidden (smoke test + screenshots)
         shell: pwsh
         run: |
@@ -104,6 +113,32 @@ jobs:
         if: always()
         shell: pwsh
         run: if (Test-Path mock.pid) { Stop-Process -Id (Get-Content mock.pid) -Force -ErrorAction SilentlyContinue }
+
+      - name: Publish evidence (screenshots, smoke results) to the ci-evidence branch
+        if: always() && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          git config user.name "diamond-ci"
+          git config user.email "diamond-ci@users.noreply.github.com"
+          $ev = "$env:RUNNER_TEMP\evidence"
+          git fetch --depth 1 origin ci-evidence 2>$null
+          if ($LASTEXITCODE -eq 0) { git worktree add $ev FETCH_HEAD; Push-Location $ev; git checkout -B ci-evidence; Pop-Location }
+          else { git worktree add --orphan -b ci-evidence $ev }
+          $run = Join-Path $ev ("runs/" + "${{ github.run_number }}-" + "${{ github.sha }}".Substring(0,7))
+          New-Item -ItemType Directory -Force $run | Out-Null
+          if (Test-Path artifacts/smoke) { Copy-Item -Recurse artifacts/smoke "$run/smoke" }
+          if (Test-Path artifacts/ui-screens) { Copy-Item -Recurse artifacts/ui-screens "$run/ui-screens" }
+          Get-ChildItem artifacts/test-results -Filter *.trx -ErrorAction SilentlyContinue | ForEach-Object {
+            [xml]$x = Get-Content $_.FullName
+            $c = $x.TestRun.ResultSummary.Counters
+            "$($_.Name): total=$($c.total) passed=$($c.passed) failed=$($c.failed) outcome=$($x.TestRun.ResultSummary.outcome)" | Add-Content "$run/test-summary.txt"
+            $x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -ne 'Passed' } | ForEach-Object { "  NOT PASSED: $($_.testName) - $($_.Output.ErrorInfo.Message)" } | Add-Content "$run/test-summary.txt"
+          }
+          Push-Location $ev
+          git add -A
+          git commit -q -m "Evidence for run ${{ github.run_number }} (${{ github.sha }})"
+          git push origin ci-evidence
+          Pop-Location
 
       - name: Upload test results
         if: always()
