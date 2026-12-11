@@ -1,0 +1,28 @@
+{
+  "dashboard": {
+    "TotalCompanies": 0,
+    "TotalDownloaded": 0,
+    "SuccessfulUploads": 0,
+    "FailedUploads": 0,
+    "health": 0,
+    "recentErrors": 0
+  },
+  "success": true,
+  "version": "1.0.0",
+  "runtime": ".NET 10.0.15",
+  "processPath": "D:\\a\\DiamondApiManager\\DiamondApiManager\\artifacts\\publish\\DiamondApiManager\\DiamondApiManager.exe",
+  "pages": [
+    "dashboard",
+    "companies",
+    "api",
+    "download",
+    "upload",
+    "mapping",
+    "history",
+    "reports",
+    "backup",
+    "settings",
+    "about"
+  ],
+  "errors": []
+}

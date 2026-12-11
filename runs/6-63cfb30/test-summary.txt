@@ -1,0 +1,3 @@
+integration.trx: total=21 passed=21 failed=0 outcome=Completed
+ui.trx: total=2 passed=2 failed=0 outcome=Completed
+unit.trx: total=119 passed=119 failed=0 outcome=Completed
