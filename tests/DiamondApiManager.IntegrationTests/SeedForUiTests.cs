@@ -1,0 +1,41 @@
+using DiamondApiManager.Application.Abstractions;
+using DiamondApiManager.Application.Download;
+using DiamondApiManager.Application.Upload;
+using DiamondApiManager.Domain.Diamonds;
+using DiamondApiManager.MockServer;
+
+namespace DiamondApiManager.IntegrationTests;
+
+/// <summary>
+/// CI helper (skipped unless DAM_SEED_DIR and DAM_MOCK_URL are set): fills a data folder with both mock companies,
+/// their credentials and some real activity, so the published app can be screenshot-tested with realistic content.
+/// </summary>
+public class SeedForUiTests
+{
+    [Fact]
+    public async Task Seed_data_folder_for_published_app_checks()
+    {
+        var dir = Environment.GetEnvironmentVariable("DAM_SEED_DIR");
+        var url = Environment.GetEnvironmentVariable("DAM_MOCK_URL");
+        if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(url)) return;
+
+        using var host = new AppHost(dir);
+        await host.SeedMockCompaniesAsync(url.TrimEnd('/'));
+        var a = await host.CompanyAsync(MockCompanies.CompanyAId);
+        var b = await host.CompanyAsync(MockCompanies.CompanyBId);
+
+        var download = host.Get<DownloadService>();
+        var fromA = await download.FetchAsync(a, new SearchCriteria { CaratMin = 1m }, 120, null, CancellationToken.None);
+        Assert.True(fromA.Success, fromA.Error);
+        var fromB = await download.FetchAsync(b, new SearchCriteria(), 80, null, CancellationToken.None);
+        Assert.True(fromB.Success, fromB.Error);
+
+        foreach (var d in fromA.Diamonds) d.ApplyMarkup(5m, MarkupSource.Common);
+        var upload = host.Get<UploadService>();
+        var toB = fromA.Diamonds.Take(20).ToList();
+        toB[3].Color = "Blue"; // one rejected record for a realistic report
+        var s = await upload.PrepareAsync(b, toB, new UploadOptions { SourceFile = "Downloaded from Mock Company A" });
+        await upload.SendAsync(b, s, null, CancellationToken.None);
+        Assert.Equal(19, s.SuccessCount);
+    }
+}

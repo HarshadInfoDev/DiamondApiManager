@@ -1,0 +1,267 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.UploadView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:DiamondApiManager.Desktop.ViewModels">
+    <UserControl.Resources>
+        <Style x:Key="StepBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceAlt}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <DataTemplate x:Key="StatusCell">
+            <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{Binding Status, Converter={StaticResource StatusSoftBrush}}">
+                <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding Status, Converter={StaticResource StatusBrush}}"/>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header: company + steps -->
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StepBadge}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChooseFile}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.OnAccent}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="1 · Choose data" FontWeight="SemiBold"/>
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StepBadge}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMapColumns}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.OnAccent}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="2 · Match columns" FontWeight="SemiBold"/>
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StepBadge}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsReview}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.OnAccent}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="3 · Check &amp; upload" FontWeight="SemiBold"/>
+                </Border>
+                <Border>
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StepBadge}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsResults}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.OnAccent}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="4 · Results" FontWeight="SemiBold"/>
+                </Border>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Send to" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="280"
+                          AutomationProperties.AutomationId="Upload_Company" IsEnabled="{Binding IsSending, Converter={StaticResource InverseBool}}"/>
+                <TextBlock Text="{Binding CompanyNote}" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" MaxWidth="420"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ================= Step 1 ================= -->
+        <Grid Grid.Row="1" Visibility="{Binding IsChooseFile, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="360"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="DropZone" AllowDrop="True" Drop="DropZone_Drop" DragOver="DropZone_DragOver" CornerRadius="12" BorderThickness="2"
+                    BorderBrush="{DynamicResource Brush.Border}" Background="{DynamicResource Brush.Surface}" Margin="0,0,16,0" MinHeight="260"
+                    AutomationProperties.AutomationId="Upload_DropZone">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE8E5;" Style="{StaticResource Text.Icon}" FontSize="44" HorizontalAlignment="Center" Foreground="{DynamicResource Brush.Accent}"/>
+                    <TextBlock Text="Drag an Excel (.xlsx) or CSV file here" Style="{StaticResource Text.Section}" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                    <TextBlock Text="or" Style="{StaticResource Text.Muted}" HorizontalAlignment="Center"/>
+                    <Button Style="{StaticResource Button.Primary}" Content="Choose file…" Command="{Binding BrowseCommand}" HorizontalAlignment="Center" Margin="0,10,0,0"
+                            AutomationProperties.AutomationId="Upload_Browse"/>
+                    <Button Content="{Binding DownloadedText}" Command="{Binding UseDownloadedCommand}" HorizontalAlignment="Center" Margin="0,14,0,0"
+                            Visibility="{Binding HasDownloaded, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Upload_UseDownloaded"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock Text="Excel templates" Style="{StaticResource Text.Section}"/>
+                    <TextBlock Style="{StaticResource Text.Muted}" Text="Not sure which columns to use? Create a template, fill in one diamond per row, then choose it here."/>
+                    <Button Content="Template for the selected company" Command="{Binding CreateTemplateCommand}" CommandParameter="company" Margin="0,12,0,6"
+                            AutomationProperties.AutomationId="Upload_CompanyTemplate"/>
+                    <Button Content="General template (all fields)" Command="{Binding CreateTemplateCommand}" CommandParameter="generic"/>
+                    <TextBlock Style="{StaticResource Text.Muted}" Margin="0,14,0,0" FontSize="12"
+                               Text="Prices: put the supplier's price in 'Original Price'. If you add a 'Final Price' column, that price is sent instead (your selling price)."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================= Step 2 ================= -->
+        <DockPanel Grid.Row="1" Visibility="{Binding IsMapColumns, Converter={StaticResource BoolToVis}}">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <TextBlock Style="{StaticResource Text.Section}"><Run Text="Match the columns of "/><Run Text="{Binding FilePath, Mode=OneWay}"/></TextBlock>
+                <TextBlock Style="{StaticResource Text.Muted}" Text="For each column in your file, choose which of our fields it contains. Columns left empty are ignored. Recognised columns are already filled in."/>
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+                <Button Content="&#x2039; Back" Command="{Binding BackCommand}" Margin="0,0,8,0"/>
+                <Button Style="{StaticResource Button.Primary}" Content="Check the data &#x203A;" Command="{Binding ConfirmColumnsCommand}" AutomationProperties.AutomationId="Upload_ConfirmColumns"/>
+            </StackPanel>
+            <DataGrid ItemsSource="{Binding Columns}" IsReadOnly="False" AutomationProperties.AutomationId="Upload_ColumnGrid" RowHeight="36">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Column in your file" Binding="{Binding Header}" IsReadOnly="True" Width="*"/>
+                    <DataGridTextColumn Header="Example value" Binding="{Binding Sample}" IsReadOnly="True" Width="*"/>
+                    <DataGridTemplateColumn Header="Our field" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static vm:UploadViewModel.FieldChoices}" SelectedItem="{Binding CanonicalField, UpdateSourceTrigger=PropertyChanged}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock>
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                                                <Setter Property="Text" Value="(ignore this column)"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <!-- ================= Step 3 ================= -->
+        <Grid Grid.Row="1" Visibility="{Binding IsReview, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="420"/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,16,0">
+                <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,10">
+                    <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                        <StackPanel><TextBlock Text="READY TO SEND" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ReadyCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Success}" AutomationProperties.AutomationId="Upload_ReadyCount"/></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,0,10,0" Padding="14,10">
+                        <StackPanel><TextBlock Text="WITH PROBLEMS (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding InvalidCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_InvalidCount"/></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="14,10">
+                        <StackPanel><TextBlock Text="ALREADY UPLOADED (SKIPPED)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding SkippedCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel>
+                    </Border>
+                </UniformGrid>
+                <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ReviewGrid">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60"/>
+                        <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
+                        <DataGridTemplateColumn Header="Status" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+            <Border Grid.Column="1" Style="{StaticResource Card}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <CheckBox IsChecked="{Binding TestMode}" IsEnabled="{Binding CompanyHasTestMode}" AutomationProperties.AutomationId="Upload_TestMode">
+                            <TextBlock Text="Test upload (company test mode – creates no live inventory)" TextWrapping="Wrap"/>
+                        </CheckBox>
+                        <CheckBox IsChecked="{Binding AllowResend}">
+                            <TextBlock Text="Send again even if identical data was already uploaded" TextWrapping="Wrap"/>
+                        </CheckBox>
+                        <TextBlock Text="JSON that will be sent (first request)" Style="{StaticResource Text.Label}"/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                        <StackPanel Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+                            <ProgressBar Value="{Binding ProgressValue}" Maximum="100" Height="8"/>
+                            <TextBlock Text="{Binding ProgressText}" Style="{StaticResource Text.Muted}" Margin="0,4,0,0" FontSize="12" AutomationProperties.AutomationId="Upload_Progress"/>
+                        </StackPanel>
+                        <WrapPanel>
+                            <Button Content="&#x2039; Back" Command="{Binding BackCommand}" Margin="0,0,8,8"/>
+                            <Button Content="Save problem report" Command="{Binding ExportProblemsCommand}" Margin="0,0,8,8"/>
+                            <Button Style="{StaticResource Button.Primary}" Command="{Binding UploadCommand}" Margin="0,0,8,8" MinWidth="140"
+                                    IsEnabled="{Binding IsSending, Converter={StaticResource InverseBool}}" AutomationProperties.AutomationId="Upload_Send">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE898;" Style="{StaticResource Text.Icon}" FontSize="13" Margin="0,0,8,0"/><TextBlock Text="Upload now…"/></StackPanel>
+                            </Button>
+                            <Button Content="Stop" Style="{StaticResource Button.Danger}" Command="{Binding CancelUploadCommand}" Margin="0,0,8,8"
+                                    Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <TextBox Text="{Binding JsonPreview, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Code}" AutomationProperties.AutomationId="Upload_JsonPreview"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================= Step 4 ================= -->
+        <DockPanel Grid.Row="1" Visibility="{Binding IsResults, Converter={StaticResource BoolToVis}}">
+            <UniformGrid DockPanel.Dock="Top" Columns="6" Margin="0,0,0,10">
+                <UniformGrid.Resources>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}"><Setter Property="Margin" Value="0,0,10,0"/><Setter Property="Padding" Value="14,10"/></Style>
+                </UniformGrid.Resources>
+                <Border><StackPanel><TextBlock Text="TOTAL" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTotal, StringFormat=N0}" FontSize="22" FontWeight="Bold"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="UPLOADED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultSuccess, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Success}" AutomationProperties.AutomationId="Upload_ResultSuccess"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="FAILED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultFailed, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_ResultFailed"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="NOT CONFIRMED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultUnknown, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="PENDING (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultPending, StringFormat=N0}" FontSize="22" FontWeight="Bold"/></StackPanel></Border>
+                <Border Margin="0"><StackPanel><TextBlock Text="FINISHED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTime}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+            </UniformGrid>
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Button Content="Export result report (Excel)" Command="{Binding ExportReportCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Upload_ExportReport"/>
+                <Button Style="{StaticResource Button.Primary}" Command="{Binding RetrySafeCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Upload_RetrySafe"
+                        ToolTip="Resends only records the company clearly refused (or that are protected by an idempotency key). Fix their data first.">
+                    <TextBlock><Run Text="Retry safely retryable ("/><Run Text="{Binding SafeRetryCount, Mode=OneWay}"/><Run Text=")"/></TextBlock>
+                </Button>
+                <Button Content="Resend 'not confirmed'…" Command="{Binding RetryUnconfirmedCommand}" Margin="0,0,8,8" Style="{StaticResource Button.Danger}"/>
+                <Button Content="Start a new upload" Command="{Binding StartOverCommand}" Margin="0,0,8,8"/>
+            </WrapPanel>
+            <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ResultGrid">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60"/>
+                    <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
+                    <DataGridTemplateColumn Header="Result" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
+                    <DataGridTextColumn Header="HTTP" Binding="{Binding HttpStatus}" Width="60"/>
+                    <DataGridTextColumn Header="Time" Binding="{Binding UploadedAt, StringFormat='HH:mm:ss'}" Width="80"/>
+                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+    </Grid>
+</UserControl>

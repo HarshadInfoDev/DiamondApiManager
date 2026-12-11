@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Brush.Window" Color="#F3F5F9"/>
+    <SolidColorBrush x:Key="Brush.Surface" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.SurfaceAlt" Color="#F7F9FC"/>
+    <SolidColorBrush x:Key="Brush.Hover" Color="#EEF3FA"/>
+    <SolidColorBrush x:Key="Brush.Border" Color="#DDE3EC"/>
+    <SolidColorBrush x:Key="Brush.Text" Color="#1B2433"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="#5F6B7D"/>
+    <SolidColorBrush x:Key="Brush.Input" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Sidebar" Color="#10203A"/>
+    <SolidColorBrush x:Key="Brush.SidebarHover" Color="#1A2F52"/>
+    <SolidColorBrush x:Key="Brush.SidebarSelected" Color="#243E69"/>
+    <SolidColorBrush x:Key="Brush.SidebarText" Color="#C9D5E8"/>
+    <SolidColorBrush x:Key="Brush.Accent" Color="#2F6FD6"/>
+    <SolidColorBrush x:Key="Brush.AccentHover" Color="#255CB5"/>
+    <SolidColorBrush x:Key="Brush.AccentSoft" Color="#E4EEFC"/>
+    <SolidColorBrush x:Key="Brush.OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.Gold" Color="#C9A227"/>
+    <SolidColorBrush x:Key="Brush.Success" Color="#1E8E4F"/>
+    <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#E3F4E8"/>
+    <SolidColorBrush x:Key="Brush.Warning" Color="#A86A00"/>
+    <SolidColorBrush x:Key="Brush.WarningSoft" Color="#FFF4D6"/>
+    <SolidColorBrush x:Key="Brush.Danger" Color="#C62F3B"/>
+    <SolidColorBrush x:Key="Brush.DangerSoft" Color="#FBE3E4"/>
+    <SolidColorBrush x:Key="Brush.Info" Color="#2F6FD6"/>
+    <SolidColorBrush x:Key="Brush.InfoSoft" Color="#E4EEFC"/>
+    <SolidColorBrush x:Key="Brush.GridHeader" Color="#F0F3F8"/>
+    <SolidColorBrush x:Key="Brush.GridAlt" Color="#FAFBFD"/>
+    <SolidColorBrush x:Key="Brush.Selection" Color="#D6E6FD"/>
+</ResourceDictionary>

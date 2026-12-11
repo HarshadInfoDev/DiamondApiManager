@@ -1,0 +1,133 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.MappingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:DiamondApiManager.Desktop.ViewModels">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="420"/>
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
+            <TextBlock Text="Company" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
+            <ComboBox ItemsSource="{Binding Companies}" SelectedItem="{Binding SelectedCompany}" DisplayMemberPath="Name" Width="300" AutomationProperties.AutomationId="Mapping_Company"/>
+            <RadioButton Content="Download (GET)" IsChecked="{Binding IsPost, Converter={StaticResource InverseBool}}" Margin="20,0,14,0" VerticalAlignment="Center" AutomationProperties.AutomationId="Mapping_Get"/>
+            <RadioButton Content="Upload (POST)" IsChecked="{Binding IsPost}" VerticalAlignment="Center" AutomationProperties.AutomationId="Mapping_Post"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Import…" Command="{Binding ImportMappingCommand}" Margin="0,0,8,0"/>
+                <Button Content="Export…" Command="{Binding ExportMappingCommand}" Margin="0,0,8,0"/>
+                <Button Style="{StaticResource Button.Primary}" Content="Save mapping" Command="{Binding SaveCommand}" AutomationProperties.AutomationId="Mapping_Save"/>
+            </StackPanel>
+        </DockPanel>
+
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Card}" VerticalAlignment="Top"
+                Visibility="{Binding HasEndpoint, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+            <TextBlock Text="{Binding NoEndpointText}" Style="{StaticResource Text.Muted}"/>
+        </Border>
+
+        <DockPanel Grid.Row="1" Margin="0,0,16,0" Visibility="{Binding HasEndpoint, Converter={StaticResource BoolToVis}}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Auto-detect from example" Command="{Binding AutoDetectCommand}" Margin="0,0,8,0" AutomationProperties.AutomationId="Mapping_AutoDetect"
+                            ToolTip="Reads the example JSON and suggests a company field for every one of our fields it recognises."/>
+                    <Button Content="+ Add field" Command="{Binding AddRowCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Remove field" Command="{Binding RemoveRowCommand}" Style="{StaticResource Button.Danger}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding DirectionText}" Style="{StaticResource Text.Section}" VerticalAlignment="Center" Margin="0"/>
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Text.Muted}" Margin="0,8,0,0"
+                       Text="Company field: the name in the company's JSON. Use dots for nested values (specs.carat) and [0] for the first item of a list (prices[0].amount). 'Translate values' example: RD=Round; PR=Princess."/>
+            <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="False" SelectionMode="Single" RowHeight="34"
+                      AutomationProperties.AutomationId="Mapping_Grid">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Our field" Width="170">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><TextBlock Text="{Binding CanonicalField}" FontWeight="SemiBold" VerticalAlignment="Center"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <ComboBox IsEditable="True" ItemsSource="{x:Static vm:MappingViewModel.CanonicalFieldNames}"
+                                          Text="{Binding CanonicalField, UpdateSourceTrigger=LostFocus}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Company field / path" Binding="{Binding CompanyPath, UpdateSourceTrigger=PropertyChanged}" Width="2*"/>
+                    <DataGridCheckBoxColumn Header="Required" Binding="{Binding IsRequired, UpdateSourceTrigger=PropertyChanged}" Width="75"/>
+                    <DataGridTextColumn Header="Default" Binding="{Binding DefaultValue}" Width="90"/>
+                    <DataGridTemplateColumn Header="Transform" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate><TextBlock Text="{Binding Transform, Converter={StaticResource EnumText}}" VerticalAlignment="Center"/></DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static vm:MappingViewModel.Transforms}" SelectedItem="{Binding Transform, UpdateSourceTrigger=PropertyChanged}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Converter={StaticResource EnumText}}"/></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Translate values" Binding="{Binding ValueMapText}" Width="1.4*"/>
+                    <DataGridCheckBoxColumn Header="Send as text" Binding="{Binding WriteAsString}" Width="80"/>
+                    <DataGridTextColumn Header="Preview" Binding="{Binding PreviewValue}" IsReadOnly="True" Width="1.2*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="1.2*">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}"/>
+                                <Setter Property="TextWrapping" Value="Wrap"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </DockPanel>
+
+        <!-- Preview -->
+        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" Visibility="{Binding HasEndpoint, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Refresh preview" Command="{Binding RefreshPreviewCommand}" AutomationProperties.AutomationId="Mapping_Refresh"/>
+                        <TextBlock Text="Live preview" Style="{StaticResource Text.Section}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <StackPanel Visibility="{Binding IsPost, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="Records path" Style="{StaticResource Text.Label}"/>
+                        <TextBox Text="{Binding RecordsPath}"/>
+                        <TextBlock Text="Example JSON from the company (paste the response from their documentation)" Style="{StaticResource Text.Label}" TextWrapping="Wrap"/>
+                        <TextBox Text="{Binding SampleJson, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Code}" Height="190" AutomationProperties.AutomationId="Mapping_Sample"/>
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Text.Muted}" Margin="0,8,0,0" Visibility="{Binding IsPost, Converter={StaticResource BoolToVis}}"
+                               Text="This is the JSON that will be sent for one diamond (your last downloaded diamond, or a sample)."/>
+                    <Border Style="{StaticResource Banner}" Margin="0,8,0,0" Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.Warning}"
+                            Visibility="{Binding PreviewError, Converter={StaticResource HasValue}}">
+                        <TextBlock Text="{Binding PreviewError}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
+                <Grid Margin="0,10,0,0">
+                    <TextBox Text="{Binding OutboundPreview, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Code}"
+                             Visibility="{Binding IsPost, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Mapping_OutboundPreview"/>
+                    <DataGrid ItemsSource="{Binding Preview}" IsReadOnly="True" HeadersVisibility="Column" RowHeight="26"
+                              Visibility="{Binding IsPost, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Our field" Binding="{Binding Field}" Width="*"/>
+                            <DataGridTextColumn Header="Value from first record" Binding="{Binding Value}" Width="1.4*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

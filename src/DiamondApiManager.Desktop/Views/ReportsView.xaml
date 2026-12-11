@@ -1,0 +1,68 @@
+<UserControl x:Class="DiamondApiManager.Desktop.Views.ReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="520"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <DockPanel Margin="0,0,16,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding LoadCommand}"/>
+                <CheckBox Content="Include test uploads" IsChecked="{Binding IncludeTests}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Grid>
+                <DataGrid ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.AutomationId="Reports_Sessions">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Started" Binding="{Binding StartedAt, StringFormat='dd MMM yyyy HH:mm'}" Width="135"/>
+                        <DataGridTextColumn Header="Company" Binding="{Binding CompanyName}" Width="*"/>
+                        <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="55"/>
+                        <DataGridTextColumn Header="OK" Binding="{Binding SuccessCount}" Width="50"/>
+                        <DataGridTextColumn Header="Failed" Binding="{Binding FailedCount}" Width="60"/>
+                        <DataGridCheckBoxColumn Header="Test" Binding="{Binding TestMode}" Width="45"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="No uploads yet." Style="{StaticResource Text.Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="{Binding Sessions.Count, Converter={StaticResource HasValue}, ConverterParameter=invert}"/>
+            </Grid>
+        </DockPanel>
+        <Border Grid.Column="1" Style="{StaticResource Card}" Visibility="{Binding Selected, Converter={StaticResource HasValue}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top">
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button Content="Open exports folder" Command="{Binding OpenExportsFolderCommand}" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource Button.Primary}" Content="Export to Excel" Command="{Binding ExportCommand}" AutomationProperties.AutomationId="Reports_Export"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Selected.CompanyName}" Style="{StaticResource Text.Section}" VerticalAlignment="Center" Margin="0"/>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Text.Muted}" Margin="0,6,0,10">
+                        <Run Text="Source: "/><Run Text="{Binding Selected.SourceFile, Mode=OneWay}"/>
+                        <Run Text="  ·  Uploaded: "/><Run Text="{Binding Selected.SuccessCount, Mode=OneWay}"/>
+                        <Run Text="  ·  Rejected/invalid: "/><Run Text="{Binding Selected.FailedCount, Mode=OneWay}"/>
+                        <Run Text="  ·  Not confirmed: "/><Run Text="{Binding Selected.UnknownCount, Mode=OneWay}"/>
+                        <Run Text="  ·  Skipped: "/><Run Text="{Binding Selected.SkippedCount, Mode=OneWay}"/>
+                        <Run Text="  ·  Not sent: "/><Run Text="{Binding Selected.PendingCount, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+                <DataGrid ItemsSource="{Binding Selected.Records}" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="55"/>
+                        <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
+                        <DataGridTemplateColumn Header="Result" Width="180" SortMemberPath="Status">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" Background="{Binding Status, Converter={StaticResource StatusSoftBrush}}">
+                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding Status, Converter={StaticResource StatusBrush}}"/>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="HTTP" Binding="{Binding HttpStatus}" Width="55"/>
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>
