@@ -141,7 +141,9 @@ public sealed class TableFileService : ITableFileService
                 foreach (var col in ws.Columns(1, sheet.Headers.Count)) if (col.Width > 60) col.Width = 60;
             }
         }
-        wb.SaveAs(path);
+        // Save through a stream: ClosedXML infers the format from the file name, and we write to a temp name first.
+        using var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        wb.SaveAs(fs);
     }
 
     private static string SafeSheetName(string? name, HashSet<string> used)
