@@ -52,6 +52,8 @@ public class SafetyUiTests
     public async Task Lost_answer_is_shown_as_not_confirmed_and_never_sent_again_silently()
     {
         if (!Configured) return;
+        using (var http = new HttpClient()) // other tests upload the same stock numbers, which Company B refuses as duplicates
+            (await http.PostAsync("http://127.0.0.1:5080/_mock/reset", null)).EnsureSuccessStatusCode();
         var data = AppDriver.CopySeed("lost-answer");
         var exports = Path.Combine(Path.GetDirectoryName(data)!, "Exports");
 
@@ -162,19 +164,21 @@ public class SafetyUiTests
         var companyA = CompanyFile(data, CompanyA);
         var original = File.ReadAllText(companyA);
         File.WriteAllText(companyA + ".bak", original.Replace("Brilliance", "OLD COPY"));
-        using (var app = new AppDriver(data, "locked", RealDialogs()))
+        // The company files are read once, at start, so the lock has to be there first.
+        var locked = File.Open(companyA, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        try
         {
-            using (File.Open(companyA, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            {
-                app.Navigate("companies");
-                Assert.True(app.WaitFor(() => app.Banner().Contains("another program is using it"), 20), "banner: " + app.Banner());
-                app.Shot("locked-file");
-            }
-            app.Navigate("dashboard");
+            using var app = new AppDriver(data, "locked", RealDialogs());
+            Assert.True(app.WaitFor(() => app.Banner().Contains("another program is using it"), 30), "banner: " + app.Banner());
+            app.Shot("locked-file");
+
+            locked.Dispose();
             app.Navigate("companies");
             Assert.True(app.WaitFor(() => app.Find("Companies_Grid").AsGrid().RowCount == 2), app.Banner());
+            app.Shot("after-unlock");
             app.Close();
         }
+        finally { locked.Dispose(); }
         Assert.Equal(original, File.ReadAllText(companyA));
     }
 }
