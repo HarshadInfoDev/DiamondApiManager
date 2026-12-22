@@ -52,7 +52,10 @@ public sealed class UploadRecord : INotifyPropertyChanged
     /// <summary>Number of the request this record was last sent in.</summary>
     [JsonIgnore] public int BatchNumber { get; set; }
 
-    /// <summary>Set on a retry: records with the same number must be sent together again, so the idempotency key stays the same.</summary>
+    /// <summary>
+    /// Set on a repeat of an unconfirmed attempt: records with the same number are sent together again, exactly as before and
+    /// with the same idempotency key. If that is no longer possible they are not sent.
+    /// </summary>
     [JsonIgnore] public int? RepeatBatch { get; set; }
 
     /// <summary>Not sent because an earlier upload of the same data was never confirmed. The user can choose to send it again.</summary>
@@ -60,6 +63,11 @@ public sealed class UploadRecord : INotifyPropertyChanged
 
     /// <summary>When the same data was sent before without a clear answer.</summary>
     [JsonIgnore] public DateTimeOffset? EarlierUnconfirmedAt { get; set; }
+
+    /// <summary>The attempt this record was last sent in.</summary>
+    [JsonIgnore] internal LedgerAttempt? Attempt { get; set; }
+    /// <summary>The unconfirmed attempt that is still the last thing the company was sent for this record.</summary>
+    [JsonIgnore] internal LedgerAttempt? EarlierAttempt { get; set; }
 
     [JsonIgnore] internal bool AllowAccepted { get; set; }
     [JsonIgnore] internal bool AllowUnconfirmed { get; set; }

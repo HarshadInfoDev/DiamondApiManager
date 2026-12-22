@@ -93,18 +93,54 @@ public static partial class Sanitizer
         }
     }
 
+    /// <summary>Masks only the given values and leaves all other text as it is.</summary>
+    public static string MaskValues(string text, IEnumerable<string> values) => ReplaceKnown(text, values);
+
     private static string ReplaceKnown(string text, IEnumerable<string> knownSecrets)
     {
         foreach (var s in knownSecrets.Where(s => !string.IsNullOrEmpty(s) && s.Length >= 4).OrderByDescending(s => s.Length))
         {
-            text = text.Replace(s, Mask, StringComparison.Ordinal);
+            text = ReplaceWhole(text, s);
             var escaped = Uri.EscapeDataString(s);
-            if (escaped != s) text = text.Replace(escaped, Mask, StringComparison.Ordinal);
+            if (escaped != s) text = ReplaceWhole(text, escaped);
             var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s));
-            text = text.Replace(b64, Mask, StringComparison.Ordinal);
+            text = ReplaceWhole(text, b64);
         }
         return text;
     }
+
+    private const int LongEnoughToBeUnique = 12;
+
+    /// <summary>
+    /// Replaces a long value everywhere. A short one only where it stands on its own, so the key "test" does not change "latest"
+    /// and "S100" does not change "S1001".
+    /// </summary>
+    private static string ReplaceWhole(string text, string value)
+    {
+        var at = text.IndexOf(value, StringComparison.Ordinal);
+        if (at < 0) return text;
+        var result = new System.Text.StringBuilder(text.Length);
+        var copied = 0;
+        while (at >= 0)
+        {
+            var end = at + value.Length;
+            var whole = value.Length >= LongEnoughToBeUnique || (at == 0 || !char.IsLetterOrDigit(text[at - 1]) || EndsWithEscape(text.AsSpan(0, at)))
+                        && (end == text.Length || !char.IsLetterOrDigit(text[end]));
+            if (whole)
+            {
+                result.Append(text, copied, at - copied).Append(Mask);
+                copied = end;
+            }
+            at = text.IndexOf(value, whole ? end : at + 1, StringComparison.Ordinal);
+        }
+        return result.Append(text, copied, text.Length - copied).ToString();
+    }
+
+    /// <summary>The letter or digit before the value belongs to an escaped character (%3D, \n, \u0022), not to a word.</summary>
+    private static bool EndsWithEscape(ReadOnlySpan<char> before) =>
+        before is [.., '%', var a, var b] && char.IsAsciiHexDigit(a) && char.IsAsciiHexDigit(b)
+        || before is [.., '\\', 'n' or 'r' or 't' or 'b' or 'f']
+        || before is [.., '\\', 'u', var c, var d, var e, var f] && char.IsAsciiHexDigit(c) && char.IsAsciiHexDigit(d) && char.IsAsciiHexDigit(e) && char.IsAsciiHexDigit(f);
 
     [GeneratedRegex(@"(?<sep>[?&])(?<name>[^=&#]+)=(?<value>[^&#]*)")]
     private static partial Regex QueryPair();

@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using DiamondApiManager.Application.Abstractions;
 using DiamondApiManager.Application.Common;
 using DiamondApiManager.Domain.Companies;
+using DiamondApiManager.Infrastructure.Security;
 
 namespace DiamondApiManager.Infrastructure.Http;
 
@@ -86,7 +87,7 @@ public sealed class BearerTokenAuthProvider : IAuthProvider
     }
 }
 
-public sealed class BasicAuthProvider : IAuthProvider
+public sealed class BasicAuthProvider(SecretMasker? masker = null) : IAuthProvider
 {
     public AuthType Type => AuthType.Basic;
 
@@ -94,7 +95,9 @@ public sealed class BasicAuthProvider : IAuthProvider
     {
         var user = context.Settings.Username ?? throw new AuthenticationFailedException("The username has not been entered.");
         var pass = context.RequireSecret(SecretKeys.Password, "password");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{pass}")));
+        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{pass}"));
+        masker?.Remember(encoded);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", encoded);
         return Task.CompletedTask;
     }
 
@@ -107,7 +110,7 @@ public sealed class BasicAuthProvider : IAuthProvider
 }
 
 /// <summary>OAuth 2.0 client credentials grant with in-memory token cache (never written to disk).</summary>
-public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFactory) : IAuthProvider
+public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFactory, SecretMasker? masker = null) : IAuthProvider
 {
     private sealed record CachedToken(string AccessToken, DateTimeOffset ExpiresAt);
     private readonly ConcurrentDictionary<string, CachedToken> _cache = new();
@@ -203,6 +206,7 @@ public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFacto
                     TokenRequested?.Invoke(context, false, (int)response.StatusCode, "Token response had no access_token.", sw.Elapsed);
                     throw new AuthenticationFailedException("The token server answered, but no access token was found in its response.");
                 }
+                masker?.Remember(token);
                 // Refresh a minute early (or at half-life for very short tokens).
                 var margin = Math.Min(60, Math.Max(1, expiresIn / 2));
                 _cache[key] = new CachedToken(token, DateTimeOffset.UtcNow.AddSeconds(Math.Max(1, expiresIn - margin)));
