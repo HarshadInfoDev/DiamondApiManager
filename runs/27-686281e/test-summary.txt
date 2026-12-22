@@ -1,0 +1,5 @@
+integration.trx: total=30 passed=30 failed=0 outcome=Completed
+ui.trx: total=9 passed=7 failed=2 outcome=Failed
+  NOT PASSED: DiamondApiManager.UiTests.CompaniesLayoutUiTests.Search_favourite_and_row_buttons_work(width: 1440, height: 860) - API setup opened 'Companies'
+  NOT PASSED: DiamondApiManager.UiTests.CompaniesLayoutUiTests.Search_favourite_and_row_buttons_work(width: 1024, height: 768) - API setup opened 'Companies'
+unit.trx: total=188 passed=188 failed=0 outcome=Completed
