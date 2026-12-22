@@ -1,12 +1,19 @@
 <UserControl x:Class="DiamondApiManager.Desktop.Views.ReportsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
+    <!-- Scrolls when the window is too low for the smallest row heights: see PageLayout.cs -->
+    <ScrollViewer x:Name="Viewer" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid x:Name="Page">
+        <!-- Side by side; in narrow windows the report is below the list: see ReportsView.xaml.cs -->
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="520"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="ListColumn" Width="520"/>
+            <ColumnDefinition x:Name="ReportColumn" Width="*"/>
         </Grid.ColumnDefinitions>
-        <DockPanel Margin="0,0,16,0">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="ListRow" Height="*"/>
+            <RowDefinition x:Name="ReportRow" Height="0"/>
+        </Grid.RowDefinitions>
+        <DockPanel x:Name="ListPanel" Margin="0,0,16,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding LoadCommand}"/>
                 <CheckBox Content="Include test uploads" IsChecked="{Binding IncludeTests}" VerticalAlignment="Center"/>
@@ -26,7 +33,7 @@
                            Visibility="{Binding Sessions.Count, Converter={StaticResource HasValue}, ConverterParameter=invert}"/>
             </Grid>
         </DockPanel>
-        <Border Grid.Column="1" Style="{StaticResource Card}" Visibility="{Binding Selected, Converter={StaticResource HasValue}}">
+        <Border x:Name="ReportCard" Grid.Column="1" Style="{StaticResource Card}" Visibility="{Binding Selected, Converter={StaticResource HasValue}}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top">
                     <DockPanel>
@@ -59,10 +66,13 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="HTTP" Binding="{Binding HttpStatus}" Width="55"/>
-                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*"/>
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>
         </Border>
     </Grid>
+    </ScrollViewer>
 </UserControl>
