@@ -1,0 +1,52 @@
+integration.trx: total=30 passed=30 failed=0 outcome=Completed
+ui.trx: total=17 passed=11 failed=6 outcome=Failed
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Restore_with_a_locked_file_changes_nothing_and_works_after_the_lock_is_gone - Assert.Empty() Failure: Collection was not empty
+Collection: ["C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dam-"···, "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dam-"···, "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\dam-"···]
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 200) - System.InvalidOperationException : 200% is not available on this machine:
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+The screen could not be set to 1920x1200 (code -2).
+The screen could not be set to 2560x1440 (code -2).
+The screen could not be set to 2560x1600 (code -2).
+The screen could not be set to 3840x2160 (code -2).
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 150) - api-download: Button 'Remove' hidden: right, {X=1208,Y=-492,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+api-upload: Button 'Remove' hidden: right, {X=1208,Y=-884,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+download: Edit '' Download_GridSearch hidden: left, {X=420,Y=684,Width=345,Height=59} in window {X=-11,Y=-11,Width=1942,Height=1030}
+download: only 0 rows of the table are visible (3 rows, table {X=420,Y=817,Width=981,Height=93})
+mapping-download: only 1 rows of the table are visible (3 rows, table {X=420,Y=343,Width=1452,Height=142})
+reports: Button 'Open exports folder' hidden: left, {X=1431,Y=199,Width=224,Height=50} in window {X=-11,Y=-11,Width=1942,Height=1030}
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Changing_the_scale_while_the_application_is_open - System.InvalidOperationException : 200% is not available on this machine:
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+The screen could not be set to 1920x1200 (code -2).
+The screen could not be set to 2560x1440 (code -2).
+The screen could not be set to 2560x1600 (code -2).
+The screen could not be set to 3840x2160 (code -2).
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 125) - download: Edit '' Download_GridSearch hidden: left, {X=419,Y=600,Width=288,Height=49} in window {X=60,Y=20,Width=1800,Height=979}
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 175) - companies: Edit '' Companies_Search hidden: left, {X=490,Y=200,Width=467,Height=75} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-download: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-1151,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-download: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-2225,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' Download_GridSearch hidden: left, {X=490,Y=895,Width=403,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only rows with problems' hidden: bottom, {X=914,Y=895,Width=284,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export Excel' Download_ExportExcel hidden: bottom, {X=1578,Y=895,Width=178,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export CSV' Download_ExportCsv hidden: left+right+top+bottom, {X=490,Y=975,Width=168,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Upload these to a company…' hidden: left+right+top+bottom, {X=668,Y=975,Width=353,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: ComboBox '' hidden: left+right+top+bottom, {X=877,Y=1064,Width=140,Height=53} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button '‹ Previous' hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Next ›' Download_NextPage hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply markup' Margin_Apply hidden: left+right+top+bottom, {X=1606,Y=288,Width=198,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' Margin_Percent hidden: left+right, {X=1369,Y=288,Width=223,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only the rows I selected' hidden: left+right+top+bottom, {X=1369,Y=371,Width=435,Height=28} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Also replace individual markups' hidden: left+right+top+bottom, {X=1369,Y=406,Width=435,Height=29} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Calculate markup' hidden: left+right+top+bottom, {X=1572,Y=491,Width=232,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=491,Width=189,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply amount' hidden: left+right+top+bottom, {X=1605,Y=608,Width=199,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=608,Width=222,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Use company default' hidden: left+right+top+bottom, {X=1369,Y=698,Width=270,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Reset to original prices' Margin_Reset hidden: left+right+top+bottom, {X=1369,Y=770,Width=288,Height=59} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+mapping-download: Edit '' Mapping_Sample hidden: left+right, {X=516,Y=942,Width=647,Height=205} in window {X=-12,Y=-12,Width=1944,Height=1020}
+mapping-download: only 0 rows of the table are visible (2 rows, table {X=490,Y=469,Width=1374,Height=137})
+reports: Button 'Open exports folder' hidden: left+right, {X=1433,Y=233,Width=261,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right, {X=1708,Y=233,Width=206,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+unit.trx: total=188 passed=188 failed=0 outcome=Completed

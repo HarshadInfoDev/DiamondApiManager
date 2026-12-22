@@ -1,0 +1,6 @@
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+The screen could not be set to 1920x1200 (code -2).
+The screen could not be set to 2560x1440 (code -2).
+The screen could not be set to 2560x1600 (code -2).
+The screen could not be set to 3840x2160 (code -2).
+
