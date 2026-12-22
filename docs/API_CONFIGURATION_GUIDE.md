@@ -89,8 +89,12 @@ Same as above. **Use the same authentication as the download API** copies the se
 - **Test mode**: enter the company's test header, test parameter or separate test URL. **Test upload** and the upload page's *Test upload* option are only available when one of these is configured.
 - **Example success / error answers**: paste them from the documentation for reference.
 
+- **https only**: when an address starts with `http://` and is not on this computer, saving asks for your permission, because credentials would travel unencrypted. Until you allow it, nothing is sent.
+- **Redirects**: if the company has moved its upload address, the upload stops with the new address in the message. Enter that address here.
+- **Per-diamond results**: when a results path is set but the answer contains no results, the records are shown as *Not confirmed*.
+
 ### Duplicate protection
-The application remembers which record versions each company accepted. Sending identical data again is skipped unless you explicitly allow it. Changed data (for example a new price) is sent normally.
+The application remembers which record versions each company accepted, and which were sent without a clear answer. Sending identical data again is skipped unless you explicitly allow it. Changed data (for example a new price) is sent normally.
 
 ---
 

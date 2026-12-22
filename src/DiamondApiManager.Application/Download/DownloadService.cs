@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using DiamondApiManager.Application.Abstractions;
 using DiamondApiManager.Application.Common;
 using DiamondApiManager.Application.Mapping;
+using DiamondApiManager.Application.Upload;
 using DiamondApiManager.Domain.Companies;
 using DiamondApiManager.Domain.Diamonds;
 using DiamondApiManager.Domain.Mapping;
@@ -63,6 +64,8 @@ public sealed class DownloadService(IApiClient api, MappingEngine mapper, IApiHi
         var page = pg.FirstPage;
         var offset = 0;
         string? nextUrl = null;
+        var seenPages = new HashSet<string>();
+        var lastPageWasShort = false;
         var context = new ApiCallContext(company, ApiDirection.Get, HistoryCategory.GetRequest);
 
         try
@@ -76,6 +79,12 @@ public sealed class DownloadService(IApiClient api, MappingEngine mapper, IApiHi
                     $"Requesting page {result.PagesFetched + 1} from {company.Name}…"));
 
                 var response = await api.SendAsync(context, cfg, new ApiRequest { Method = ToMethod(cfg.HttpMethod), Url = url }, ct).ConfigureAwait(false);
+                // Some companies count more records than they list and refuse the page after the last one.
+                if (lastPageWasShort && response.StatusCode is 400 or 404 or 416)
+                {
+                    result.Warnings.Add($"{company.Name} announced more diamonds than it returned.");
+                    break;
+                }
                 if (!response.IsSuccessStatus)
                 {
                     result.Error = Describe(company, response);
@@ -95,6 +104,13 @@ public sealed class DownloadService(IApiClient api, MappingEngine mapper, IApiHi
                 var records = MappingEngine.ExtractRecords(root, cfg.RecordsPath);
                 if (result.PagesFetched == 0 && records.Count == 0 && JsonPath.Get(root, cfg.RecordsPath) is null && !string.IsNullOrWhiteSpace(cfg.RecordsPath))
                     result.Warnings.Add($"No data was found at '{cfg.RecordsPath}' in the response. Check 'Records path' in the API configuration.");
+
+                // A company that ignores the page parameter answers with the same page for ever.
+                if (records.Count > 0 && !seenPages.Add(UploadService.Hash(string.Concat(records.Select(r => r.ToJsonString())))))
+                {
+                    result.Warnings.Add($"{company.Name} returned the same page again, so the download stopped. Check the pagination settings in API Configuration.");
+                    break;
+                }
 
                 result.PagesFetched++;
                 result.RawRecords += records.Count;
@@ -121,25 +137,37 @@ public sealed class DownloadService(IApiClient api, MappingEngine mapper, IApiHi
                     break;
                 }
 
+                // A short page means "last page" only when the company does not report totals:
+                // many companies cap the page size below the size we ask for.
+                var totalCount = TryInt(root, pg.TotalCountPath);
+                lastPageWasShort = records.Count < pg.PageSize;
                 switch (pg.Mode)
                 {
                     case PaginationMode.PageNumber:
-                        if (records.Count < pg.PageSize) goto done;
-                        if (TryInt(root, pg.TotalPagesPath) is { } totalPages && page >= totalPages + pg.FirstPage - 1) goto done;
-                        if (TryInt(root, pg.TotalCountPath) is { } total1 && result.RawRecords >= total1) goto done;
+                        var totalPages = TryInt(root, pg.TotalPagesPath);
+                        if (totalPages is null && totalCount is null && records.Count < pg.PageSize) goto done;
+                        if (totalPages is not null && page >= totalPages + pg.FirstPage - 1) goto done;
+                        if (totalCount is not null && result.RawRecords >= totalCount) goto done;
                         page++;
                         break;
                     case PaginationMode.OffsetLimit:
                         offset += records.Count;
-                        if (records.Count < pg.PageSize) goto done;
-                        if (TryInt(root, pg.TotalCountPath) is { } total2 && offset >= total2) goto done;
+                        if (totalCount is null && records.Count < pg.PageSize) goto done;
+                        if (totalCount is not null && offset >= totalCount) goto done;
                         break;
                     case PaginationMode.NextLink:
                         var next = ValueConverter.ToText(JsonPath.Get(root, pg.NextLinkPath));
                         if (string.IsNullOrWhiteSpace(next)) goto done;
-                        nextUrl = string.IsNullOrWhiteSpace(pg.CursorParam)
-                            ? UrlBuilder.Resolve(cfg.EndpointUrl, next)
-                            : UrlBuilder.SetParameter(UrlBuilder.Build(cfg.EndpointUrl, queryParams), pg.CursorParam, next);
+                        if (!string.IsNullOrWhiteSpace(pg.CursorParam))
+                            nextUrl = UrlBuilder.SetParameter(UrlBuilder.Build(cfg.EndpointUrl, queryParams), pg.CursorParam, next);
+                        else if (UrlBuilder.TryResolveSameServer(cfg.EndpointUrl, next, out var resolved))
+                            nextUrl = resolved;
+                        else
+                        {
+                            result.Error = $"{company.Name}'s link to the next page leads to another server ({new Uri(resolved).Host}). It was not opened, to protect your credentials.";
+                            result.ErrorKind = ApiErrorKind.Configuration;
+                            goto done;
+                        }
                         break;
                 }
             }
@@ -148,6 +176,12 @@ public sealed class DownloadService(IApiClient api, MappingEngine mapper, IApiHi
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             result.Cancelled = true;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or InvalidOperationException)
+        {
+            // E.g. a mistyped path in the configuration, or JSON with the same property twice. Keep the pages already received.
+            result.Error = $"The response of {company.Name} could not be read: {ex.Message}";
+            result.ErrorKind = ApiErrorKind.Configuration;
         }
 
         result.Duration = sw.Elapsed;

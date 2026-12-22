@@ -33,6 +33,11 @@ public sealed class ApiRequest
     public Dictionary<string, string> ExtraHeaders { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Send without credentials (pure reachability test).</summary>
     public bool SkipAuthentication { get; init; }
+    /// <summary>
+    /// Set by the client while it is certain that the company has not processed this request
+    /// (nothing sent yet, or the last attempt was refused with 401/429). Tells a stopped upload what is safe.
+    /// </summary>
+    public bool NotProcessed { get; set; }
 }
 
 public sealed class ApiResponse

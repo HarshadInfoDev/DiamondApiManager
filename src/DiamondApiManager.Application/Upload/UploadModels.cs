@@ -17,7 +17,7 @@ public enum UploadRecordStatus
     Unknown,
     /// <summary>Not sent: failed our own validation or mapping.</summary>
     Invalid,
-    /// <summary>Not sent: identical data was already accepted earlier.</summary>
+    /// <summary>Not sent: identical data was already accepted earlier, or sent earlier without a clear answer.</summary>
     Skipped
 }
 
@@ -43,8 +43,26 @@ public sealed class UploadRecord : INotifyPropertyChanged
     public int Attempts { get => _attempts; set => Set(ref _attempts, value); }
     public DateTimeOffset? UploadedAt { get => _uploadedAt; set => Set(ref _uploadedAt, value); }
 
-    /// <summary>True when the request carried an idempotency key, making a resend of an Unknown record safe.</summary>
+    /// <summary>
+    /// True when the whole request carried an idempotency key and is unconfirmed as a whole. Resending exactly
+    /// that request (same key) is safe; resending only part of it would create a new key.
+    /// </summary>
     public bool SentWithIdempotencyKey { get; set; }
+
+    /// <summary>Number of the request this record was last sent in.</summary>
+    [JsonIgnore] public int BatchNumber { get; set; }
+
+    /// <summary>Set on a retry: records with the same number must be sent together again, so the idempotency key stays the same.</summary>
+    [JsonIgnore] public int? RepeatBatch { get; set; }
+
+    /// <summary>Not sent because an earlier upload of the same data was never confirmed. The user can choose to send it again.</summary>
+    public bool SkippedAsUnconfirmed { get; set; }
+
+    /// <summary>When the same data was sent before without a clear answer.</summary>
+    [JsonIgnore] public DateTimeOffset? EarlierUnconfirmedAt { get; set; }
+
+    [JsonIgnore] internal bool AllowAccepted { get; set; }
+    [JsonIgnore] internal bool AllowUnconfirmed { get; set; }
 
     /// <summary>
     /// Whether resending cannot create a duplicate: the company clearly refused it (Failed),
@@ -60,7 +78,7 @@ public sealed class UploadRecord : INotifyPropertyChanged
         UploadRecordStatus.Failed => "Rejected",
         UploadRecordStatus.Unknown => "Not confirmed",
         UploadRecordStatus.Invalid => "Invalid – not sent",
-        UploadRecordStatus.Skipped => "Skipped – already uploaded",
+        UploadRecordStatus.Skipped => SkippedAsUnconfirmed ? "Skipped – not confirmed earlier" : "Skipped – already uploaded",
         _ => Status.ToString()
     };
 
@@ -86,6 +104,8 @@ public sealed class UploadSession
     public DateTimeOffset? FinishedAt { get; set; }
     public bool Cancelled { get; set; }
     public List<UploadRecord> Records { get; set; } = [];
+    /// <summary>A problem after the upload itself, e.g. the report could not be saved.</summary>
+    [JsonIgnore] public string? Warning { get; set; }
 
     public int Total => Records.Count;
     public int SuccessCount => Records.Count(r => r.Status == UploadRecordStatus.Success);
@@ -99,19 +119,14 @@ public sealed class UploadOptions
 {
     /// <summary>Send records even when identical data was already accepted earlier.</summary>
     public bool AllowResendOfAccepted { get; set; }
+    /// <summary>Send records even when identical data was sent earlier and the company never confirmed it (it may be stored twice).</summary>
+    public bool AllowResendOfUnconfirmed { get; set; }
     /// <summary>Send with the company's test-mode settings (never creates real inventory).</summary>
     public bool TestMode { get; set; }
     public string? SourceFile { get; set; }
 }
 
 public sealed record UploadProgress(int Sent, int Total, int Succeeded, int Failed, string Message);
-
-public interface IUploadLedger
-{
-    /// <summary>When the same record key with the same payload hash was accepted before, returns the time; else null.</summary>
-    Task<DateTimeOffset?> FindAcceptedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default);
-    Task RecordAcceptedAsync(Guid companyId, IEnumerable<(string Key, string PayloadHash)> records, CancellationToken ct = default);
-}
 
 public interface IUploadSessionStore
 {

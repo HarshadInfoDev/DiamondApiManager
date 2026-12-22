@@ -112,6 +112,8 @@ public sealed partial class UploadViewModel(
               (p.Payload.Mode == PayloadMode.SingleObject ? "." : $", up to {p.Payload.BatchSize} per request.") +
               (CompanyHasTestMode ? " Test mode is available." : " No test mode is configured.")
             : null;
+        // Coming back to this page reloads the companies; that must not replace the results (and lose the "Not confirmed" records).
+        if (Step == UploadStep.Results && (value is null || value.Id == _session?.CompanyId)) return;
         if (Step != UploadStep.ChooseFile && !IsSending && _diamonds.Count > 0) _ = PrepareAsync();
     }
 
@@ -234,7 +236,7 @@ public sealed partial class UploadViewModel(
         await RunBusyAsync("Checking records…", async () =>
         {
             var company = SelectedCompany;
-            _session = await upload.PrepareAsync(company, _diamonds, new UploadOptions { TestMode = TestMode, AllowResendOfAccepted = AllowResend, SourceFile = _sourceName });
+            _session = await upload.PrepareAsync(company, _diamonds, new UploadOptions { TestMode = TestMode, AllowResendOfAccepted = AllowResend, AllowResendOfUnconfirmed = AllowResend, SourceFile = _sourceName });
             Records.Clear();
             foreach (var r in _session.Records) Records.Add(r);
             ReadyCount = _session.PendingCount;
@@ -244,10 +246,12 @@ public sealed partial class UploadViewModel(
             JsonPreview = bodies.Count == 0 ? "(nothing to send)"
                 : bodies[0] + (bodies.Count > 1 ? $"{Environment.NewLine}{Environment.NewLine}… plus {bodies.Count - 1:N0} more request(s) in the same format" : "");
             Step = UploadStep.Review;
+            var unconfirmed = _session.Records.Count(r => r.SkippedAsUnconfirmed);
             ShowBanner($"{ReadyCount:N0} records ready to upload to {company.Name}" +
                        (InvalidCount > 0 ? $", {InvalidCount:N0} have problems and will NOT be sent (see the Message column)" : "") +
-                       (SkippedCount > 0 ? $", {SkippedCount:N0} were already uploaded with identical data and will be skipped" : "") + ".",
-                InvalidCount > 0 ? BannerKind.Warning : BannerKind.Info);
+                       (SkippedCount > 0 ? $", {SkippedCount:N0} were already sent with identical data and will be skipped" : "") + "." +
+                       (unconfirmed > 0 ? $" {unconfirmed:N0} of these were never confirmed by {company.Name}: ask the company, and tick 'Send again' only if they did not arrive." : ""),
+                InvalidCount > 0 || unconfirmed > 0 ? BannerKind.Warning : BannerKind.Info);
         });
     }
 
@@ -275,10 +279,13 @@ public sealed partial class UploadViewModel(
         if (_session is null || SelectedCompany is null || IsSending) return;
         if (ReadyCount == 0) { ShowBanner("There is nothing to upload.", BannerKind.Warning); return; }
         var company = SelectedCompany;
+        var maybeStored = _session.Records.Count(r => r.Status == UploadRecordStatus.Pending && r.EarlierUnconfirmedAt is not null && r.RepeatBatch is null);
         var what = TestMode ? "a TEST upload (no live inventory is created)" : "a LIVE upload";
         if (!dialogs.Confirm("Confirm upload",
                 $"Send {ReadyCount:N0} diamonds to {company.Name}?\n\nThis is {what}." +
-                (InvalidCount > 0 ? $"\n{InvalidCount:N0} records with problems will not be sent." : "")))
+                (InvalidCount > 0 ? $"\n{InvalidCount:N0} records with problems will not be sent." : "") +
+                (maybeStored > 0 ? $"\n\nWARNING: {maybeStored:N0} of them were sent before and never confirmed. If {company.Name} did receive them, they will be there twice." : ""),
+                dangerous: maybeStored > 0))
             return;
 
         IsSending = true;
@@ -323,12 +330,13 @@ public sealed partial class UploadViewModel(
         ResultPending = s.PendingCount;
         ResultSkipped = s.SkippedCount;
         ResultTime = (s.FinishedAt ?? DateTimeOffset.Now).LocalDateTime.ToString("dd MMM yyyy HH:mm:ss");
+        ReadyCount = s.PendingCount;
         SafeRetryCount = s.Records.Count(r => r.CanRetrySafely);
         Step = UploadStep.Results;
         var kind = s.SuccessCount == s.Total - s.SkippedCount ? BannerKind.Success : s.SuccessCount == 0 ? BannerKind.Error : BannerKind.Warning;
         ShowBanner((s.TestMode ? "TEST upload finished: " : "Upload finished: ") +
                    $"{s.SuccessCount:N0} uploaded, {s.FailedCount:N0} rejected/invalid, {s.UnknownCount:N0} not confirmed, {s.PendingCount:N0} not sent" +
-                   (s.Cancelled ? " (cancelled)" : "") + ".", kind);
+                   (s.Cancelled ? " (cancelled)" : "") + "." + (s.Warning is null ? "" : " " + s.Warning), kind);
     }
 
     [RelayCommand]

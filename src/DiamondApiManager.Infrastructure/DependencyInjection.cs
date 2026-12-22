@@ -22,6 +22,7 @@ public static class DependencyInjection
     public static IServiceCollection AddDiamondApiManager(this IServiceCollection services, IAppPaths paths, IDataProtector? protector = null)
     {
         paths.EnsureCreated();
+        RestoreTransaction.RecoverInterrupted(paths.DataRoot); // before anything reads the data
         services.AddSingleton(paths);
         if (protector is not null) services.AddSingleton(protector);
         else if (OperatingSystem.IsWindows()) services.AddSingleton<IDataProtector, DpapiProtector>();
@@ -42,9 +43,9 @@ public static class DependencyInjection
                 AutomaticDecompression = DecompressionMethods.All,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
                 ConnectTimeout = TimeSpan.FromSeconds(20),
-                AllowAutoRedirect = true,
-                MaxAutomaticRedirections = 5
-            });
+                AllowAutoRedirect = false // see SafeRedirectHandler
+            })
+            .AddHttpMessageHandler(() => new SafeRedirectHandler());
 
         services.AddSingleton<OAuth2ClientCredentialsProvider>();
         services.AddSingleton<IAuthProvider, NoAuthProvider>();

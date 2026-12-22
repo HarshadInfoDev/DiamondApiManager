@@ -77,6 +77,19 @@ public sealed class AppDriver : IDisposable
         Thread.Sleep(300);
     }
 
+    /// <summary>Waits for a real message box, returns its title and text, and presses Yes or No (Windows ids 6 and 7).</summary>
+    public string AnswerDialog(bool yes, string screenshot, int seconds = 15)
+    {
+        var box = Retry.WhileNull(() => Window.ModalWindows.FirstOrDefault(), TimeSpan.FromSeconds(seconds), TimeSpan.FromMilliseconds(200)).Result
+                  ?? throw new InvalidOperationException("No dialog appeared. Banner: " + Banner());
+        var text = box.Title + "\n" + string.Join("\n", box.FindAllDescendants(cf => cf.ByControlType(FlaUI.Core.Definitions.ControlType.Text)).Select(t => t.Name));
+        try { Capture.Element(box).ToFile(Path.Combine(ScreenshotDir, $"{_prefix}-{++_shot:00}-{screenshot}.png")); } catch (Exception) { /* evidence only */ }
+        var button = box.FindFirstDescendant(cf => cf.ByAutomationId(yes ? "6" : "7")) ?? throw new InvalidOperationException("Button not found in: " + text);
+        button.AsButton().Invoke();
+        Retry.WhileTrue(() => Window.ModalWindows.Length > 0, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(100));
+        return text;
+    }
+
     public bool WaitFor(Func<bool> condition, int seconds = 30) =>
         Retry.WhileFalse(() =>
         {
@@ -111,6 +124,9 @@ public sealed class AppDriver : IDisposable
 
     public static string CopySeed(string name)
     {
+        // Tests upload the same stock numbers, which Company B refuses as duplicates, so each starts with an empty mock server.
+        using (var http = new HttpClient())
+            http.PostAsync("http://127.0.0.1:5080/_mock/reset", null).GetAwaiter().GetResult().EnsureSuccessStatusCode();
         var seed = Environment.GetEnvironmentVariable("DAM_SEED_DIR") ?? throw new InvalidOperationException("DAM_SEED_DIR not set");
         var target = Path.Combine(Path.GetTempPath(), "dam-ui", name + "-" + Guid.NewGuid().ToString("N")[..6], "Data");
         foreach (var dir in Directory.GetDirectories(seed, "*", SearchOption.AllDirectories))

@@ -16,6 +16,8 @@ namespace DiamondApiManager.Application.Upload;
 /// <list type="bullet">
 /// <item>Nothing is retried automatically except where the company clearly did not process the request.</item>
 /// <item>Records already accepted with identical data are skipped unless the user explicitly allows a resend.</item>
+/// <item>Every record is noted in the ledger before it is sent. Until the company answers it counts as "not confirmed",
+/// so neither a crash nor a second window nor importing the file again can send it twice silently.</item>
 /// <item>Idempotency keys are deterministic per batch content, so a manual retry reuses the same key.</item>
 /// </list>
 /// </summary>
@@ -66,17 +68,32 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 continue;
             }
 
-            if (!options.TestMode && !options.AllowResendOfAccepted)
+            if (options.TestMode) continue;
+            rec.AllowAccepted = options.AllowResendOfAccepted;
+            rec.AllowUnconfirmed = options.AllowResendOfUnconfirmed;
+            var accepted = await ledger.FindAcceptedAsync(company.Id, rec.Key, rec.PayloadHash, ct).ConfigureAwait(false);
+            if (accepted is not null && !rec.AllowAccepted)
             {
-                var when = await ledger.FindAcceptedAsync(company.Id, rec.Key, rec.PayloadHash, ct).ConfigureAwait(false);
-                if (when is not null)
-                {
-                    rec.Status = UploadRecordStatus.Skipped;
-                    rec.Message = $"Identical data was already accepted by {company.Name} on {when:g}. Not sent again.";
-                }
+                SkipAccepted(company, rec, accepted);
+                continue;
             }
+            rec.EarlierUnconfirmedAt = await ledger.FindUnconfirmedAsync(company.Id, rec.Key, rec.PayloadHash, ct).ConfigureAwait(false);
+            if (rec.EarlierUnconfirmedAt is not null && !rec.AllowUnconfirmed) SkipUnconfirmed(company, rec);
         }
         return session;
+    }
+
+    private static void SkipAccepted(Company company, UploadRecord r, DateTimeOffset? when)
+    {
+        r.Status = UploadRecordStatus.Skipped;
+        r.Message = $"Identical data was already accepted by {company.Name} on {when:g}. Not sent again.";
+    }
+
+    private static void SkipUnconfirmed(Company company, UploadRecord r)
+    {
+        r.Status = UploadRecordStatus.Skipped;
+        r.SkippedAsUnconfirmed = true;
+        r.Message = $"The same data was sent on {r.EarlierUnconfirmedAt:g}, but {company.Name} never confirmed it. Check with the company; allow sending again only if it did not arrive.";
     }
 
     /// <summary>The exact request bodies that will be sent for the pending records (for preview).</summary>
@@ -92,19 +109,50 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         if (session.TestMode && !cfg.Payload.HasTestMode)
             throw new InvalidOperationException("This company has no test mode configured, so a test upload cannot be sent safely.");
 
+        if (session.CompanyId != company.Id)
+            throw new InvalidOperationException($"These records were prepared for {session.CompanyName}, not for {company.Name}. Prepare the upload again.");
+
+        var method = DownloadService.ToMethod(string.IsNullOrWhiteSpace(cfg.HttpMethod) ? "POST" : cfg.HttpMethod);
+        if (method == HttpMethod.Get || method == HttpMethod.Head)
+            throw new InvalidOperationException($"The upload API of {company.Name} is set to {method}, which cannot send data. Choose POST, PUT or PATCH in API Configuration.");
+
         var pending = session.Records.Where(r => r.Status == UploadRecordStatus.Pending).ToList();
         var batches = Batches(cfg, pending);
         var sent = 0;
+        // Continue counting when the rest of a stopped upload is sent, so batch numbers stay unique within the session.
+        var batchNumber = session.Records.Count == 0 ? 0 : session.Records.Max(r => r.BatchNumber);
         var url = session.TestMode && !string.IsNullOrWhiteSpace(cfg.Payload.TestEndpointUrl) ? cfg.Payload.TestEndpointUrl! : cfg.EndpointUrl;
+        url = UrlBuilder.Build(url, cfg.QueryParameters.Select(q => new KeyValuePair<string, string>(q.Key, q.Value)));
+        // Last, so it replaces a fixed parameter with the same name (e.g. dry_run=false).
         if (session.TestMode && !string.IsNullOrWhiteSpace(cfg.Payload.TestModeQueryParam))
             url = UrlBuilder.SetParameter(url, cfg.Payload.TestModeQueryParam!, cfg.Payload.TestModeQueryValue ?? "true");
-        url = UrlBuilder.Build(url, cfg.QueryParameters.Select(q => new KeyValuePair<string, string>(q.Key, q.Value)));
 
         try
         {
-            foreach (var batch in batches)
+            foreach (var planned in batches)
             {
                 ct.ThrowIfCancellationRequested();
+                var batch = planned;
+                var newClaims = new List<UploadRecord>();
+                if (!session.TestMode)
+                {
+                    try { batch = await ClaimAsync(company, planned, newClaims).ConfigureAwait(false); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Without the note a crash could lead to a duplicate, so do not send at all.
+                        foreach (var r in planned)
+                        {
+                            r.Status = UploadRecordStatus.Failed;
+                            r.Message = "Not sent – the list that prevents duplicate uploads could not be updated: " + ex.Message;
+                        }
+                        break;
+                    }
+                    if (batch.Count == 0)
+                    {
+                        sent += planned.Count;
+                        continue;
+                    }
+                }
                 progress?.Report(new(sent, pending.Count, session.SuccessCount, session.FailedCount,
                     $"Sending records {sent + 1:N0}–{sent + batch.Count:N0} of {pending.Count:N0}…"));
 
@@ -118,33 +166,75 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
                 var ctx = new ApiCallContext(company, ApiDirection.Post, HistoryCategory.PostRequest, session.TestMode,
                     session.Id, batch.Select(b => b.Key).ToList());
-                var response = await api.SendAsync(ctx, cfg, new ApiRequest
-                {
-                    Method = DownloadService.ToMethod(string.IsNullOrWhiteSpace(cfg.HttpMethod) ? "POST" : cfg.HttpMethod),
-                    Url = url,
-                    JsonBody = body,
-                    ExtraHeaders = headers
-                }, ct).ConfigureAwait(false);
-
+                batchNumber++;
                 foreach (var r in batch)
                 {
                     r.Attempts++;
-                    r.SentWithIdempotencyKey = useIdempotency;
-                    r.HttpStatus = response.StatusCode;
+                    r.BatchNumber = batchNumber;
                 }
-                ApplyResponse(company, cfg, batch, response);
-                sent += batch.Count;
+                ApiResponse? response = null;
+                var request = new ApiRequest { Method = method, Url = url, JsonBody = body, ExtraHeaders = headers };
+                try
+                {
+                    response = await api.SendAsync(ctx, cfg, request, ct).ConfigureAwait(false);
+                    foreach (var r in batch) r.HttpStatus = response.StatusCode;
+                    ApplyResponse(company, cfg, batch, response);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested && request.NotProcessed)
+                {
+                    foreach (var r in batch)
+                    {
+                        r.Status = UploadRecordStatus.Pending;
+                        r.Attempts--;
+                    }
+                    await ReleaseAsync(company, newClaims).ConfigureAwait(false);
+                    throw;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    MarkUnconfirmed(batch, "Stopped while this record was being sent. The company may have stored it; check before resending.");
+                    throw;
+                }
+                catch (Exception ex) when (request.NotProcessed && response is null)
+                {
+                    foreach (var r in batch)
+                    {
+                        r.Status = UploadRecordStatus.Failed;
+                        r.Message = $"Not sent – {ex.Message}";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MarkUnconfirmed(batch, $"The result could not be read ({ex.Message}). The company may have stored this record; check before resending.");
+                }
+                finally
+                {
+                    var repeatable = useIdempotency && batch.All(r => r.Status == UploadRecordStatus.Unknown);
+                    foreach (var r in batch) r.SentWithIdempotencyKey = repeatable;
+                }
+                sent += planned.Count;
 
                 if (!session.TestMode)
                 {
-                    var accepted = batch.Where(r => r.Status == UploadRecordStatus.Success).Select(r => (r.Key, r.PayloadHash!)).ToList();
-                    if (accepted.Count > 0) await ledger.RecordAcceptedAsync(company.Id, accepted, CancellationToken.None).ConfigureAwait(false);
+                    await ReleaseAsync(company, newClaims.Where(r => r.Status == UploadRecordStatus.Failed).ToList()).ConfigureAwait(false);
+                    var accepted = batch.Where(r => r.Status == UploadRecordStatus.Success).ToList();
+                    try
+                    {
+                        if (accepted.Count > 0)
+                            await ledger.RecordAcceptedAsync(company.Id, accepted.Select(r => (r.Key, r.PayloadHash!)), CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Losing the note must not lose the results of the upload itself.
+                        // The ledger still says "unconfirmed", so importing the file again will warn.
+                        foreach (var r in accepted) r.Message = "Accepted, but this could not be noted for duplicate protection (" + ex.Message + ").";
+                    }
                 }
                 progress?.Report(new(sent, pending.Count, session.SuccessCount, session.FailedCount,
                     $"Sent {sent:N0} of {pending.Count:N0}"));
 
                 // Stop early on authentication problems: every further request would fail the same way.
-                if (response.ErrorKind == ApiErrorKind.Authentication) break;
+                if (response?.ErrorKind == ApiErrorKind.Authentication) break;
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -153,9 +243,46 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         }
 
         session.FinishedAt = DateTimeOffset.Now;
-        await RecordHistoryAsync(company, session).ConfigureAwait(false);
-        await sessions.SaveAsync(session, CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            await RecordHistoryAsync(company, session).ConfigureAwait(false);
+            await sessions.SaveAsync(session, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            session.Warning = "The results are complete, but the report could not be saved: " + ex.Message;
+        }
         return session;
+    }
+
+    /// <summary>Notes the batch in the ledger as "being sent". Returns the records that may be sent; the others are marked as skipped.</summary>
+    private async Task<List<UploadRecord>> ClaimAsync(Company company, List<UploadRecord> batch, List<UploadRecord> newClaims)
+    {
+        var claims = await ledger.ClaimAsync(company.Id,
+            batch.Select(r => new LedgerClaimRequest(r.Key, r.PayloadHash!, r.AllowAccepted, r.AllowUnconfirmed)).ToList(), CancellationToken.None).ConfigureAwait(false);
+        for (var i = 0; i < batch.Count; i++)
+        {
+            if (claims[i].Result == LedgerClaimResult.Claimed) newClaims.Add(batch[i]);
+            else if (claims[i].Result == LedgerClaimResult.AlreadyAccepted) SkipAccepted(company, batch[i], claims[i].At);
+            else if (claims[i].Result == LedgerClaimResult.AlreadySentUnconfirmed)
+            {
+                batch[i].EarlierUnconfirmedAt = claims[i].At;
+                SkipUnconfirmed(company, batch[i]);
+            }
+        }
+        var allowed = batch.Where((_, i) => claims[i].MaySend).ToList();
+        if (allowed.Count == batch.Count || batch[0].RepeatBatch is null) return allowed;
+
+        // An unconfirmed request may only be repeated as a whole; in part it would get a new idempotency key.
+        foreach (var r in allowed) SkipUnconfirmed(company, r);
+        return [];
+    }
+
+    private async Task ReleaseAsync(Company company, List<UploadRecord> records)
+    {
+        if (records.Count == 0) return;
+        try { await ledger.ReleaseAsync(company.Id, records.Select(r => (r.Key, r.PayloadHash!)), CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* stays "unconfirmed": a later import warns, which is safe */ }
     }
 
     /// <summary>
@@ -166,12 +293,44 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     {
         var toRetry = previous.Records
             .Where(r => r.Diamond is not null && (r.CanRetrySafely || (includeUnconfirmed && r.Status == UploadRecordStatus.Unknown)))
-            .Select(r => r.Diamond!)
             .ToList();
-        return await PrepareAsync(company, toRetry, new UploadOptions { TestMode = previous.TestMode, SourceFile = previous.SourceFile }, ct).ConfigureAwait(false);
+        var retry = await PrepareAsync(company, toRetry.Select(r => r.Diamond!).ToList(),
+            new UploadOptions { TestMode = previous.TestMode, SourceFile = previous.SourceFile }, ct).ConfigureAwait(false);
+        var pairs = toRetry.Zip(retry.Records, (Old, New) => (Old, New)).Where(p => p.Old.Status == UploadRecordStatus.Unknown).ToList(); // same order
+        var keysSupported = !string.IsNullOrWhiteSpace(company.PostApi?.Payload.IdempotencyHeaderName);
+        foreach (var batch in pairs.GroupBy(p => p.Old.BatchNumber))
+        {
+            // The same idempotency key results only from exactly the same records with exactly the same data.
+            var repeatable = keysSupported && batch.All(p => p.Old.SentWithIdempotencyKey && p.Old.PayloadHash == p.New.PayloadHash
+                && (p.New.Status == UploadRecordStatus.Pending || p.New.SkippedAsUnconfirmed));
+            foreach (var (old, rec) in batch)
+            {
+                if (rec.Status != UploadRecordStatus.Pending && !rec.SkippedAsUnconfirmed) continue; // invalid or accepted meanwhile
+                rec.EarlierUnconfirmedAt ??= previous.StartedAt;
+                if (repeatable || includeUnconfirmed)
+                {
+                    rec.Status = UploadRecordStatus.Pending;
+                    rec.SkippedAsUnconfirmed = false;
+                    rec.Message = null;
+                    rec.AllowUnconfirmed = true;
+                    if (repeatable) rec.RepeatBatch = old.BatchNumber;
+                }
+                else SkipUnconfirmed(company, rec);
+            }
+        }
+        return retry;
     }
 
     // ------------------------------------------------------------------ response handling
+
+    private static void MarkUnconfirmed(List<UploadRecord> batch, string message)
+    {
+        foreach (var r in batch)
+        {
+            r.Status = UploadRecordStatus.Unknown;
+            r.Message = message;
+        }
+    }
 
     private static void ApplyResponse(Company company, ApiEndpointConfig cfg, List<UploadRecord> batch, ApiResponse response)
     {
@@ -204,23 +363,32 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             ? p.SuccessStatusCodes.Contains(response.StatusCode!.Value)
             : response.IsSuccessStatus;
         var errorMessage = ExtractError(root, p.ErrorMessagePath) ?? response.ErrorMessage;
+        var code = response.StatusCode!.Value;
+        // 4xx: the company refused the request, nothing stored. 5xx or an unfollowed redirect: it may have stored part of it.
+        // 408: a gateway gave up waiting, the company may still have finished the work.
+        var unclear = code >= 500 || code is 408 or >= 300 and < 400;
 
         // Per-record results (bulk APIs with partial success) take priority when present.
         if (!string.IsNullOrWhiteSpace(p.RecordResultsPath) && JsonPath.Get(root, p.RecordResultsPath) is JsonArray results)
         {
             var byId = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
+            var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < results.Count; i++)
             {
                 if (results[i] is not JsonNode item) continue;
                 var id = ValueConverter.ToText(JsonPath.Get(item, p.RecordIdPath));
-                if (!string.IsNullOrWhiteSpace(id)) byId[id.Trim()] = item;
-                else if (string.IsNullOrWhiteSpace(p.RecordIdPath) && i < batch.Count) byId[batch[i].Key] = item; // positional
+                if (string.IsNullOrWhiteSpace(p.RecordIdPath))
+                {
+                    // By position, but only when there is exactly one result per record (some companies list failures only).
+                    if (results.Count == batch.Count) byId[batch[i].Key] = item;
+                }
+                else if (!string.IsNullOrWhiteSpace(id) && !byId.TryAdd(id.Trim(), item)) ambiguous.Add(id.Trim());
             }
             foreach (var r in batch)
             {
-                if (!byId.TryGetValue(r.Key, out var item))
+                if (!byId.TryGetValue(r.Key, out var item) || ambiguous.Contains(r.Key))
                 {
-                    r.Status = statusOk ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
+                    r.Status = statusOk || unclear ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
                     r.Message = statusOk
                         ? $"{company.Name} did not report a result for this record. Check with the company before resending."
                         : errorMessage ?? $"Rejected (HTTP {response.StatusCode}).";
@@ -239,8 +407,15 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
         if (statusOk)
         {
-            var flagOk = string.IsNullOrWhiteSpace(p.SuccessFlagPath)
-                || string.Equals(ValueConverter.ToText(JsonPath.Get(root, p.SuccessFlagPath))?.Trim(), (p.SuccessValue ?? "true").Trim(), StringComparison.OrdinalIgnoreCase);
+            var hasFlag = !string.IsNullOrWhiteSpace(p.SuccessFlagPath);
+            var flag = hasFlag ? ValueConverter.ToText(JsonPath.Get(root, p.SuccessFlagPath)) : null;
+            // E.g. a gateway's HTML page with status 200, or an answer without the per-diamond results: neither accepted nor refused.
+            if (hasFlag ? flag is null : !string.IsNullOrWhiteSpace(p.RecordResultsPath))
+            {
+                MarkUnconfirmed(batch, $"{company.Name} answered HTTP {code} without the expected confirmation. Check with the company before resending.");
+                return;
+            }
+            var flagOk = !hasFlag || string.Equals(flag!.Trim(), (p.SuccessValue ?? "true").Trim(), StringComparison.OrdinalIgnoreCase);
             foreach (var r in batch)
             {
                 r.Status = flagOk ? UploadRecordStatus.Success : UploadRecordStatus.Failed;
@@ -250,14 +425,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             return;
         }
 
-        // Error status. 4xx: the company refused the request → nothing stored, safe to fix and resend.
-        // 5xx: server failure → it may have stored part of it → Unknown.
-        var code = response.StatusCode!.Value;
-        var serverFault = code >= 500;
         foreach (var r in batch)
         {
-            r.Status = serverFault ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
-            r.Message = (errorMessage ?? $"HTTP {code}") + (serverFault ? " (server error – check with the company before resending)" : string.Empty);
+            r.Status = unclear ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
+            r.Message = (errorMessage ?? $"HTTP {code}") + (code >= 500 ? " (server error – check with the company before resending)" : string.Empty);
         }
     }
 
@@ -277,7 +448,9 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     private static List<List<UploadRecord>> Batches(ApiEndpointConfig cfg, List<UploadRecord> records)
     {
         var size = cfg.Payload.Mode == PayloadMode.SingleObject ? 1 : Math.Max(1, cfg.Payload.BatchSize);
-        return records.Chunk(size).Select(c => c.ToList()).ToList();
+        // Unconfirmed requests are repeated exactly as they were sent, so their idempotency key does not change.
+        var repeats = records.Where(r => r.RepeatBatch.HasValue).GroupBy(r => r.RepeatBatch).Select(g => g.ToList());
+        return repeats.Concat(records.Where(r => !r.RepeatBatch.HasValue).Chunk(size).Select(c => c.ToList())).ToList();
     }
 
     private static JsonNode BuildBody(ApiEndpointConfig cfg, List<UploadRecord> batch)

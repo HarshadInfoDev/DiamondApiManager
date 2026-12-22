@@ -27,6 +27,13 @@ public abstract partial class PageViewModel : ObservableObject
 
     public virtual Task OnNavigatedToAsync(object? parameter) => Task.CompletedTask;
 
+    /// <summary>Opens the page; a problem (e.g. a locked data file) is shown instead of being lost.</summary>
+    public async Task OpenAsync(object? parameter)
+    {
+        try { await OnNavigatedToAsync(parameter); }
+        catch (Exception ex) { ShowBanner(ex.Message, BannerKind.Error); }
+    }
+
     protected void ShowBanner(string text, BannerKind kind = BannerKind.Info)
     {
         BannerKind = kind;
@@ -99,7 +106,7 @@ public sealed partial class MainViewModel : ObservableObject
         var parameter = _pendingParameter;
         _pendingParameter = null;
         CurrentPage = Resolve(value.Key);
-        _ = CurrentPage.OnNavigatedToAsync(parameter);
+        _ = CurrentPage.OpenAsync(parameter);
     }
 
     /// <summary>Navigate to a page, optionally passing a parameter (e.g. a company id).</summary>
@@ -108,7 +115,7 @@ public sealed partial class MainViewModel : ObservableObject
         var item = NavItems.First(n => n.Key == key);
         if (ReferenceEquals(item, SelectedNav))
         {
-            _ = CurrentPage?.OnNavigatedToAsync(parameter);
+            _ = CurrentPage?.OpenAsync(parameter);
             return;
         }
         _pendingParameter = parameter;

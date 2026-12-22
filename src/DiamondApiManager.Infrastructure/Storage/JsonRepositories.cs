@@ -245,47 +245,6 @@ public sealed class JsonlHistoryStore(IAppPaths paths, ILogger<JsonlHistoryStore
     }
 }
 
-/// <summary>Remembers which record versions each company accepted, to prevent duplicate uploads.</summary>
-public sealed class JsonUploadLedger(IAppPaths paths) : IUploadLedger
-{
-    private sealed class Entry
-    {
-        public string Hash { get; set; } = string.Empty;
-        public DateTimeOffset At { get; set; }
-    }
-
-    private readonly SemaphoreSlim _lock = new(1, 1);
-    private Dictionary<string, Entry>? _cache;
-    private string FilePath => Path.Combine(paths.HistoryDir, "upload-ledger.json");
-
-    public async Task<DateTimeOffset?> FindAcceptedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default)
-    {
-        await _lock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            return Load().TryGetValue(K(companyId, key), out var e) && e.Hash == payloadHash ? e.At : null;
-        }
-        finally { _lock.Release(); }
-    }
-
-    public async Task RecordAcceptedAsync(Guid companyId, IEnumerable<(string Key, string PayloadHash)> records, CancellationToken ct = default)
-    {
-        await _lock.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var all = Load();
-            foreach (var (key, hash) in records) all[K(companyId, key)] = new Entry { Hash = hash, At = DateTimeOffset.Now };
-            AtomicFile.WriteJson(FilePath, all);
-        }
-        finally { _lock.Release(); }
-    }
-
-    private Dictionary<string, Entry> Load() =>
-        _cache ??= AtomicFile.ReadJson<Dictionary<string, Entry>>(FilePath, out _) ?? new Dictionary<string, Entry>();
-
-    private static string K(Guid companyId, string key) => $"{companyId:N}|{key.Trim().ToUpperInvariant()}";
-}
-
 public sealed class JsonUploadSessionStore(IAppPaths paths) : IUploadSessionStore
 {
     public Task SaveAsync(UploadSession session, CancellationToken ct = default)

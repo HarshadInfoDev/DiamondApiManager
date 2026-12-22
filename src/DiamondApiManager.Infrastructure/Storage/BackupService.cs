@@ -54,6 +54,7 @@ public sealed class BackupService(
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(zipPath))!);
             var tmp = zipPath + ".tmp";
+            File.Delete(tmp); // left over from an interrupted backup
             using (var zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
             {
                 AddFolder(zip, paths.CompaniesDir, "Companies", f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase), recursive: false);
@@ -130,32 +131,59 @@ public sealed class BackupService(
         var safety = Path.Combine(paths.BackupsDir, $"auto-before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
         await CreateAsync(safety, null, includeDpapiSecrets: true, ct).ConfigureAwait(false);
 
-        // 3. Replace data.
+        // 3. Replace data: all or nothing.
         var restoredCompanies = 0;
-        await Task.Run(() =>
-        {
-            foreach (var f in Directory.GetFiles(paths.CompaniesDir, "*.json*")) File.Delete(f);
-            using var zip = ZipFile.OpenRead(zipPath);
-            foreach (var e in zip.Entries)
-            {
-                if (e.FullName.EndsWith('/') || e.FullName is ManifestName or EncryptedSecretsName) continue;
-                var target = SafeTarget(e.FullName);
-                if (target is null) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                e.ExtractToFile(target, overwrite: true);
-                if (e.FullName.StartsWith("Companies/", StringComparison.Ordinal)) restoredCompanies++;
-            }
-        }, ct).ConfigureAwait(false);
-
-        companies.Reload();
-        settings.Reload();
-        secrets.Reload();
         var secretsRestored = manifest.DpapiSecrets;
-        if (secretsJson is not null)
+        try
         {
-            var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(secretsJson, JsonDefaults.Compact) ?? [];
-            secrets.ImportAll(dict, replace: true);
-            secretsRestored = true;
+            await Task.Run(() =>
+            {
+                using var restore = RestoreTransaction.Begin(paths.DataRoot);
+                var files = new List<string>();
+                using (var zip = ZipFile.OpenRead(zipPath))
+                    foreach (var e in zip.Entries)
+                    {
+                        if (e.FullName.EndsWith('/') || e.FullName is ManifestName or EncryptedSecretsName) continue;
+                        if (SafeTarget(e.FullName) is not { } file) continue;
+                        e.ExtractToFile(restore.Stage(file), overwrite: true);
+                        files.Add(file);
+                        if (e.FullName.StartsWith("Companies/", StringComparison.Ordinal)) restoredCompanies++;
+                    }
+
+                using var ledgerLock = JsonUploadLedger.AcquireFileLock(paths);
+                var ledger = Path.Combine("History", JsonUploadLedger.FileName);
+                if (files.Contains(ledger)) JsonUploadLedger.MergeInto(restore.Stage(ledger), Path.Combine(paths.DataRoot, ledger));
+
+                // Companies that are not in the backup disappear; other folders keep their additional files.
+                files.AddRange(Directory.GetFiles(paths.CompaniesDir, "*.json*").Select(f => Path.GetRelativePath(paths.DataRoot, f)));
+                if (secretsJson is not null) files.AddRange([DpapiSecretsName, DpapiSecretsName + ".bak"]);
+                try
+                {
+                    restore.Apply(files.Select(f => f.Replace('/', Path.DirectorySeparatorChar)));
+                    ReloadAll();
+                    if (secretsJson is not null)
+                    {
+                        var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(secretsJson, JsonDefaults.Compact) ?? [];
+                        secrets.ImportAll(dict, replace: true);
+                        secretsRestored = true;
+                    }
+                    restore.Commit();
+                }
+                catch
+                {
+                    restore.RollBack();
+                    throw;
+                }
+                finally { ReloadAll(); }
+            }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Restore failed");
+            var state = File.Exists(Path.Combine(paths.DataRoot, ".restore", "journal.json"))
+                ? "The restore failed and could not be undone completely. Restart the application to finish undoing it."
+                : "The restore failed. Your data was put back as it was before.";
+            return new RestoreResult(false, $"{state} ({ex.Message})", 0, false, safety);
         }
 
         var msg = $"Restored {restoredCompanies} companies from {Path.GetFileName(zipPath)}. " +
@@ -205,6 +233,9 @@ public sealed class BackupService(
         int added = 0, updated = 0, skipped = 0;
         foreach (var c in file.Companies)
         {
+            // Consent to unencrypted connections is given on this computer, never by a file.
+            c.GetApi?.InsecureHttpAllowedFor.Clear();
+            c.PostApi?.InsecureHttpAllowedFor.Clear();
             var match = existing.FirstOrDefault(e => e.Id == c.Id) ?? existing.FirstOrDefault(e => string.Equals(e.Code, c.Code, StringComparison.OrdinalIgnoreCase));
             var originalId = c.Id;
             if (match is not null)
@@ -227,15 +258,24 @@ public sealed class BackupService(
         return new ConfigImportResult(added, updated, skipped, importedSecrets is not null, messages);
     }
 
+    private void ReloadAll()
+    {
+        companies.Reload();
+        settings.Reload();
+        secrets.Reload();
+    }
+
     // ------------------------------------------------------------------ zip helpers
 
+    /// <summary>Path relative to the data folder, or null when the entry does not belong into one of the restorable folders.</summary>
     private string? SafeTarget(string entryName)
     {
-        var allowed = new[] { "Companies/", "Settings/", "History/", "Templates/" };
-        if (!allowed.Any(a => entryName.StartsWith(a, StringComparison.Ordinal))) return null;
-        var full = Path.GetFullPath(Path.Combine(paths.DataRoot, entryName.Replace('/', Path.DirectorySeparatorChar)));
-        var root = Path.GetFullPath(paths.DataRoot) + Path.DirectorySeparatorChar;
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full : null; // blocks "../" zip-slip
+        var folder = new[] { "Companies", "Settings", "History", "Templates" }.FirstOrDefault(a => entryName.StartsWith(a + "/", StringComparison.Ordinal));
+        if (folder is null) return null;
+        var root = Path.GetFullPath(paths.DataRoot);
+        var full = Path.GetFullPath(Path.Combine(root, entryName.Replace('/', Path.DirectorySeparatorChar)));
+        return full.StartsWith(Path.Combine(root, folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            ? Path.GetRelativePath(root, full) : null; // blocks "../" zip-slip
     }
 
     private static void AddFolder(ZipArchive zip, string dir, string prefix, Func<string, bool> include, bool recursive)
