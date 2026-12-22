@@ -15,17 +15,8 @@ public partial class CompaniesView
     {
         InitializeComponent();
         SizeChanged += (_, e) => { if (e.WidthChanged) ApplyLayout(e.NewSize.Width); };
-        Loaded += (_, _) => ShowCurrentSort();
         SortBox.SelectionChanged += (_, _) => Sort();
         CompaniesGrid.Sorting += (_, _) => SortBox.SelectedIndex = -1; // sorted by a column header instead
-    }
-
-    /// <summary>The order survives leaving the page, so the box has to match it when the page is opened again.</summary>
-    private void ShowCurrentSort()
-    {
-        var current = string.Join(",", CompaniesGrid.Items.SortDescriptions
-            .Select(d => (d.Direction == ListSortDirection.Descending ? "-" : "") + d.PropertyName));
-        SortBox.SelectedItem = SortBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
     }
 
     private void Sort()

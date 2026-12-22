@@ -137,7 +137,11 @@ public class CompaniesLayoutUiTests
             Assert.True(app.WaitFor(() => Top(CompanyA) < Top(CompanyB), 10));
             app.Navigate("settings");
             app.Navigate("companies");
-            Assert.True(Top(CompanyA) < Top(CompanyB));
+            // Opening the page again starts with the normal order, and the box says so.
+            Assert.True(app.WaitFor(() => Top(CompanyB) < Top(CompanyA), 10));
+            Assert.Equal("Favourites first", app.Find("Companies_Sort").AsComboBox().SelectedItem?.Name);
+            app.SelectCombo("Companies_Sort", "Name");
+            Assert.True(app.WaitFor(() => Top(CompanyA) < Top(CompanyB), 10));
             app.SelectCombo("Companies_Sort", "Status (active first)");
             app.SelectCombo("Companies_Sort", "Created (newest first)");
             app.SelectCombo("Companies_Sort", "Favourites first");
