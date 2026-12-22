@@ -35,6 +35,14 @@ public class CompaniesLayoutUiTests
     private static AutomationElement[] Buttons(AutomationElement grid, string name) =>
         grid.FindAllDescendants(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(name)));
 
+    /// <summary>Selecting by automation can leave the list open, and the next click would only close it. A person's click closes it.</summary>
+    private static ExpandCollapseState CloseList(ComboBox box)
+    {
+        box.Collapse();
+        Thread.Sleep(400);
+        return box.ExpandCollapseState;
+    }
+
     private static void AddCompany(AppDriver app, string name, string code)
     {
         app.Click("Companies_Add");
@@ -146,6 +154,9 @@ public class CompaniesLayoutUiTests
             app.SelectCombo("Companies_Sort", "Created (newest first)");
             app.SelectCombo("Companies_Sort", "Favourites first");
             Assert.True(app.WaitFor(() => Top(CompanyB) < Top(CompanyA), 10));
+            var sort = app.Find("Companies_Sort").AsComboBox();
+            Assert.Equal(ExpandCollapseState.Collapsed, CloseList(sort));
+            app.Shot("sorted");
         }
         else Assert.Null(app.Window.FindFirstDescendant(cf => cf.ByAutomationId("Companies_Sort")));
 
