@@ -153,14 +153,14 @@ public sealed class JsonlHistoryStore(IAppPaths paths, ILogger<JsonlHistoryStore
 
     public async Task AddAsync(ApiHistoryEntry entry, CancellationToken ct = default)
     {
-        if (masker is not null)
+        if (masker?.Snapshot() is { } masking)
         {
             // The last stop before the disk and the screen: whoever wrote the entry, it holds no credentials.
-            entry.Message = masker.Mask(entry.Message);
-            entry.Url = masker.Mask(entry.Url);
-            entry.RequestHeaders = masker.Mask(entry.RequestHeaders);
-            entry.RequestBody = masker.Mask(entry.RequestBody);
-            entry.ResponseBody = masker.Mask(entry.ResponseBody);
+            entry.Message = masking.Mask(entry.Message);
+            entry.Url = masking.Mask(entry.Url);
+            entry.RequestHeaders = masking.Mask(entry.RequestHeaders);
+            entry.RequestBody = masking.Mask(entry.RequestBody);
+            entry.ResponseBody = masking.Mask(entry.ResponseBody);
         }
         var line = JsonSerializer.Serialize(entry, JsonDefaults.Compact) + Environment.NewLine;
         await _lock.WaitAsync(ct).ConfigureAwait(false);
@@ -258,8 +258,8 @@ public sealed class JsonUploadSessionStore(IAppPaths paths, ISecretMasker? maske
 {
     public Task SaveAsync(UploadSession session, CancellationToken ct = default)
     {
-        if (masker is not null)
-            foreach (var r in session.Records) r.Message = masker.Mask(r.Message);
+        if (masker?.Snapshot() is { } masking) // credentials are read once, not per record
+            foreach (var r in session.Records) r.Message = masking.Mask(r.Message);
         Directory.CreateDirectory(paths.UploadsDir);
         AtomicFile.WriteJson(Path.Combine(paths.UploadsDir, $"{session.StartedAt.LocalDateTime:yyyyMMdd-HHmmss}-{session.Id:N}.json"), session);
         return Task.CompletedTask;

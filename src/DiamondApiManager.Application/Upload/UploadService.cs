@@ -18,7 +18,8 @@ namespace DiamondApiManager.Application.Upload;
 /// <item>Records already accepted with identical data are skipped unless the user explicitly allows a resend.</item>
 /// <item>Every record is noted in the ledger before it is sent. Until the company answers it counts as "not confirmed",
 /// so neither a crash nor a second window nor importing the file again can send it twice silently.</item>
-/// <item>Idempotency keys are deterministic per batch content, so a manual retry reuses the same key.</item>
+/// <item>An idempotency key belongs to one attempt. Repeating an unconfirmed attempt reuses its key (also after a restart);
+/// sending the same data anew gets a new one.</item>
 /// </list>
 /// </summary>
 public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHistoryStore history,
@@ -78,9 +79,38 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 continue;
             }
             rec.EarlierUnconfirmedAt = await ledger.FindUnconfirmedAsync(company.Id, rec.Key, rec.PayloadHash, ct).ConfigureAwait(false);
-            if (rec.EarlierUnconfirmedAt is not null && !rec.AllowUnconfirmed) SkipUnconfirmed(company, rec);
+            if (rec.EarlierUnconfirmedAt is null) continue;
+            rec.EarlierAttempt = await ledger.FindRepeatableAsync(company.Id, rec.Key, rec.PayloadHash, ct).ConfigureAwait(false);
+            if (!rec.AllowUnconfirmed) SkipUnconfirmed(company, rec);
         }
+        PlanRepeats(cfg, session.Records);
         return session;
+    }
+
+    /// <summary>Unconfirmed records that may be sent again are grouped as in their earlier request, when that request is complete.</summary>
+    private static void PlanRepeats(ApiEndpointConfig cfg, List<UploadRecord> records)
+    {
+        if (string.IsNullOrWhiteSpace(cfg.Payload.IdempotencyHeaderName)) return;
+        var number = records.Max(r => r.RepeatBatch) ?? 0;
+        foreach (var attempt in records.Where(r => r is { Status: UploadRecordStatus.Pending, RepeatBatch: null, EarlierAttempt: not null }).GroupBy(r => r.EarlierAttempt!.Key))
+        {
+            if (!IsComplete(cfg, attempt.Select(r => r.EarlierAttempt!).ToList())) continue;
+            number++;
+            foreach (var r in attempt) r.RepeatBatch = number;
+        }
+    }
+
+    private static bool IsComplete(ApiEndpointConfig cfg, List<LedgerAttempt> attempts) =>
+        attempts.All(a => a.Count == attempts.Count && a.Format == Format(cfg))
+        && attempts.Select(a => a.Index).Order().SequenceEqual(Enumerable.Range(0, attempts.Count));
+
+    /// <summary>Everything besides the records that decides how a request body looks.</summary>
+    private static string Format(ApiEndpointConfig cfg)
+    {
+        var p = cfg.Payload;
+        return p.Mode == PayloadMode.Envelope
+            ? Hash(p.EnvelopeArrayPath + "\n" + string.Join("\n", p.EnvelopeFields.Select(f => f.Key + "=" + f.Value)))[..16]
+            : p.Mode.ToString();
     }
 
     private static void SkipAccepted(Company company, UploadRecord r, DateTimeOffset? when)
@@ -135,9 +165,14 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 ct.ThrowIfCancellationRequested();
                 var batch = planned;
                 var newClaims = new List<UploadRecord>();
+                var useIdempotency = !string.IsNullOrWhiteSpace(cfg.Payload.IdempotencyHeaderName);
+                var repeatKey = useIdempotency && planned[0].RepeatBatch is not null ? planned[0].EarlierAttempt?.Key : null;
+                var newKey = useIdempotency ? IdempotencyKey(company.Id, planned, session.TestMode, Guid.NewGuid().ToString("N")) : null;
+                for (var i = 0; i < planned.Count; i++)
+                    planned[i].Attempt = useIdempotency ? new LedgerAttempt(repeatKey ?? newKey!, planned.Count, i, Format(cfg)) : null;
                 if (!session.TestMode)
                 {
-                    try { batch = await ClaimAsync(company, planned, newClaims).ConfigureAwait(false); }
+                    try { batch = await ClaimAsync(company, cfg, planned, newClaims, newKey).ConfigureAwait(false); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         // Without the note a crash could lead to a duplicate, so do not send at all.
@@ -159,9 +194,8 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
                 var body = BuildBody(cfg, batch).ToJsonString();
                 var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var useIdempotency = !string.IsNullOrWhiteSpace(cfg.Payload.IdempotencyHeaderName);
                 if (useIdempotency)
-                    headers[cfg.Payload.IdempotencyHeaderName!] = IdempotencyKey(company.Id, batch, session.TestMode);
+                    headers[cfg.Payload.IdempotencyHeaderName!] = batch[0].Attempt!.Key;
                 if (session.TestMode && !string.IsNullOrWhiteSpace(cfg.Payload.TestModeHeaderName))
                     headers[cfg.Payload.TestModeHeaderName!] = cfg.Payload.TestModeHeaderValue ?? "true";
 
@@ -188,7 +222,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                         r.Status = UploadRecordStatus.Pending;
                         r.Attempts--;
                     }
-                    await ReleaseAsync(company, newClaims).ConfigureAwait(false);
+                    await ReleaseAsync(company, batch, newClaims).ConfigureAwait(false);
                     throw;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -217,7 +251,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
                 if (!session.TestMode)
                 {
-                    await ReleaseAsync(company, newClaims.Where(r => r.Status == UploadRecordStatus.Failed).ToList()).ConfigureAwait(false);
+                    await ReleaseAsync(company, batch.Where(r => r.Status == UploadRecordStatus.Failed).ToList(), newClaims).ConfigureAwait(false);
                     var accepted = batch.Where(r => r.Status == UploadRecordStatus.Success).ToList();
                     try
                     {
@@ -257,32 +291,37 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     }
 
     /// <summary>Notes the batch in the ledger as "being sent". Returns the records that may be sent; the others are marked as skipped.</summary>
-    private async Task<List<UploadRecord>> ClaimAsync(Company company, List<UploadRecord> batch, List<UploadRecord> newClaims)
+    private async Task<List<UploadRecord>> ClaimAsync(Company company, ApiEndpointConfig cfg, List<UploadRecord> batch, List<UploadRecord> newClaims, string? newKey)
     {
+        // The user was told that a repeat cannot create duplicates, so it is sent exactly like the first time or not at all.
+        var format = Format(cfg);
+        string? RepeatKey(UploadRecord r) => r.RepeatBatch is null ? null : newKey is null ? "keys are no longer configured" : r.EarlierAttempt?.Key ?? "";
         var claims = await ledger.ClaimAsync(company.Id,
-            batch.Select(r => new LedgerClaimRequest(r.Key, r.PayloadHash!, r.AllowAccepted, r.AllowUnconfirmed)).ToList(), CancellationToken.None).ConfigureAwait(false);
+            batch.Select(r => new LedgerClaimRequest(r.Key, r.PayloadHash!, r.AllowAccepted, r.AllowUnconfirmed, newKey, format, RepeatKey(r))).ToList(), CancellationToken.None).ConfigureAwait(false);
         for (var i = 0; i < batch.Count; i++)
         {
+            if (claims[i].Attempt is { } attempt) batch[i].Attempt = attempt;
             if (claims[i].Result == LedgerClaimResult.Claimed) newClaims.Add(batch[i]);
             else if (claims[i].Result == LedgerClaimResult.AlreadyAccepted) SkipAccepted(company, batch[i], claims[i].At);
             else if (claims[i].Result == LedgerClaimResult.AlreadySentUnconfirmed)
             {
-                batch[i].EarlierUnconfirmedAt = claims[i].At;
+                batch[i].EarlierUnconfirmedAt = claims[i].At ?? batch[i].EarlierUnconfirmedAt;
                 SkipUnconfirmed(company, batch[i]);
             }
         }
-        var allowed = batch.Where((_, i) => claims[i].MaySend).ToList();
-        if (allowed.Count == batch.Count || batch[0].RepeatBatch is null) return allowed;
-
-        // An unconfirmed request may only be repeated as a whole; in part it would get a new idempotency key.
-        foreach (var r in allowed) SkipUnconfirmed(company, r);
-        return [];
+        return batch.Where((_, i) => claims[i].MaySend).ToList();
     }
 
-    private async Task ReleaseAsync(Company company, List<UploadRecord> records)
+    /// <summary>These records were refused or not sent. Only what this upload noted itself is removed; an older doubt stays.</summary>
+    private async Task ReleaseAsync(Company company, List<UploadRecord> records, List<UploadRecord> newClaims)
     {
-        if (records.Count == 0) return;
-        try { await ledger.ReleaseAsync(company.Id, records.Select(r => (r.Key, r.PayloadHash!)), CancellationToken.None).ConfigureAwait(false); }
+        var own = records.Where(newClaims.Contains).ToList();
+        var again = records.Where(r => r.RepeatBatch is null && r.Attempt is not null && !newClaims.Contains(r)).ToList();
+        try
+        {
+            if (own.Count > 0) await ledger.ReleaseAsync(company.Id, own.Select(r => (r.Key, r.PayloadHash!)), CancellationToken.None).ConfigureAwait(false);
+            if (again.Count > 0) await ledger.ForgetAttemptAsync(company.Id, again.Select(r => (r.Key, r.PayloadHash!)), CancellationToken.None).ConfigureAwait(false);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* stays "unconfirmed": a later import warns, which is safe */ }
     }
 
@@ -301,9 +340,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         var keysSupported = !string.IsNullOrWhiteSpace(company.PostApi?.Payload.IdempotencyHeaderName);
         foreach (var batch in pairs.GroupBy(p => p.Old.BatchNumber))
         {
-            // The same idempotency key results only from exactly the same records with exactly the same data.
-            var repeatable = keysSupported && batch.All(p => p.Old.SentWithIdempotencyKey && p.Old.PayloadHash == p.New.PayloadHash
-                && (p.New.Status == UploadRecordStatus.Pending || p.New.SkippedAsUnconfirmed));
+            // Only exactly the same records with exactly the same data, and only while nothing else was sent for them since.
+            var repeatable = keysSupported && batch.All(p => p.Old is { SentWithIdempotencyKey: true, Attempt: not null } && p.Old.PayloadHash == p.New.PayloadHash
+                    && (previous.TestMode ? p.New.Status == UploadRecordStatus.Pending : p.New.SkippedAsUnconfirmed && p.New.EarlierAttempt == p.Old.Attempt))
+                && IsComplete(company.PostApi!, batch.Select(p => p.Old.Attempt!).ToList());
             foreach (var (old, rec) in batch)
             {
                 if (rec.Status != UploadRecordStatus.Pending && !rec.SkippedAsUnconfirmed) continue; // invalid or accepted meanwhile
@@ -314,11 +354,14 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                     rec.SkippedAsUnconfirmed = false;
                     rec.Message = null;
                     rec.AllowUnconfirmed = true;
-                    if (repeatable) rec.RepeatBatch = old.BatchNumber;
+                    if (!repeatable) continue;
+                    rec.RepeatBatch = old.BatchNumber;
+                    rec.EarlierAttempt = old.Attempt;
                 }
                 else SkipUnconfirmed(company, rec);
             }
         }
+        PlanRepeats(company.PostApi!, retry.Records);
         return retry;
     }
 
@@ -335,6 +378,9 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
     private void ApplyResponse(Company company, ApiEndpointConfig cfg, List<UploadRecord> batch, ApiResponse response)
     {
+        var masking = masker?.Snapshot();
+        string? Mask(string? text) => masking is null ? text : masking.Mask(text);
+        string? ExtractError(JsonNode? node, string? path) => UploadService.ExtractError(node, path, Mask);
         var now = DateTimeOffset.Now;
         var p = cfg.Payload;
 
@@ -359,6 +405,14 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         JsonNode? root = null;
         try { if (!string.IsNullOrWhiteSpace(response.Body)) root = JsonNode.Parse(response.Body); }
         catch (JsonException) { root = null; }
+
+        string? Failure()
+        {
+            JsonNode? found;
+            try { found = CompanyAnswer.FindFailure(root, p.ErrorMessagePath); }
+            catch (FormatException) { found = CompanyAnswer.FindFailure(root, null); } // invalid error path
+            return found is null ? null : Short(Mask(ValueConverter.ToText(found)));
+        }
 
         var statusOk = p.SuccessStatusCodes.Count > 0
             ? p.SuccessStatusCodes.Contains(response.StatusCode!.Value)
@@ -402,7 +456,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 var byStatus = !string.IsNullOrWhiteSpace(p.RecordSuccessValue);
                 // Without a status to compare, only an answer without an error means accepted. A missing status or a success
                 // code beside an error message is neither yes nor no: calling it a refusal would allow a second upload.
-                var recordError = ErrorText(item, p.RecordErrorPath);
+                var recordError = RecordError(item, p.RecordErrorPath) ? ExtractError(item, p.RecordErrorPath) : null;
                 if (byStatus ? string.IsNullOrWhiteSpace(statusText) : !statusOk || recordError is not null)
                 {
                     r.Status = statusOk || unclear ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
@@ -414,8 +468,16 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                     continue;
                 }
                 var ok = !byStatus || string.Equals(statusText!.Trim(), p.RecordSuccessValue!.Trim(), StringComparison.OrdinalIgnoreCase);
+                // Any other status is a refusal only when it clearly says so; "queued" or "stored" may already be a stored diamond.
+                if (!ok && (statusOk || unclear) && !CompanyAnswer.IsRefusedStatus(statusText, p.RecordSuccessValue!)
+                    && (recordError is null || CompanyAnswer.IsWaitingOrSuccess(statusText)))
+                {
+                    r.Status = UploadRecordStatus.Unknown;
+                    r.Message = $"{company.Name} reported the status '{Mask(statusText)}' for this record, which is neither accepted nor refused. Check with the company before resending.";
+                    continue;
+                }
                 r.Status = ok ? UploadRecordStatus.Success : UploadRecordStatus.Failed;
-                r.Message = ok ? "Accepted." : ExtractError(item, p.RecordErrorPath) ?? $"Rejected (status '{statusText}').";
+                r.Message = ok ? "Accepted." : ExtractError(item, p.RecordErrorPath) ?? $"Rejected (status '{Mask(statusText)}').";
                 if (ok) r.UploadedAt = now;
             }
             return;
@@ -432,7 +494,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 return;
             }
             // Without a flag the status code is the confirmation, unless the answer itself clearly says otherwise.
-            if (!hasFlag && (IsWebPage(response.Body) ? "a web page" : ErrorText(root, p.ErrorMessagePath) ?? ErrorText(root as JsonObject, "error") ?? ErrorText(root as JsonObject, "errors")) is { } problem)
+            if (!hasFlag && (CompanyAnswer.IsWebPage(response.Body) ? "a web page" : Failure()) is { } problem)
             {
                 MarkUnconfirmed(batch, $"{company.Name} answered HTTP {code}, but not with a confirmation: {problem}. Check with the company before resending.");
                 return;
@@ -454,42 +516,24 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         }
     }
 
-    /// <summary>A page for people (sign-in, maintenance) instead of an API answer.</summary>
-    private static bool IsWebPage(string? body)
+    private static bool RecordError(JsonNode item, string? path)
     {
-        var text = (body ?? string.Empty).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
-        return text.StartsWith('<') && text.Contains("<html", StringComparison.OrdinalIgnoreCase)
-               || text.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase);
+        try { return !string.IsNullOrWhiteSpace(path) && CompanyAnswer.IsRecordError(JsonPath.Get(item, path)); }
+        catch (FormatException) { return false; }
     }
 
-    /// <summary>The text at the path when it really reports an error; null for "no error" values such as [], null, false, 0 and "".</summary>
-    private string? ErrorText(JsonNode? node, string? path)
-    {
-        if (node is null || string.IsNullOrWhiteSpace(path)) return null;
-        try { return HasContent(JsonPath.Get(node, path)) ? ExtractError(node, path) : null; }
-        catch (FormatException) { return null; }
-
-        static bool HasContent(JsonNode? value) => value switch
-        {
-            null => false,
-            JsonArray a => a.Any(HasContent),
-            JsonObject o => o.Any(x => HasContent(x.Value)),
-            _ => ValueConverter.ToText(value)?.Trim().ToLowerInvariant() is not (null or "" or "false" or "0" or "null" or "none")
-        };
-    }
-
-    private string? Mask(string? text) => masker is null ? text : masker.Mask(text);
-
-    private string? ExtractError(JsonNode? node, string? path)
+    private static string? ExtractError(JsonNode? node, string? path, Func<string?, string?> mask)
     {
         if (node is null || string.IsNullOrWhiteSpace(path)) return null;
         try
         {
-            var text = Mask(ValueConverter.ToText(JsonPath.Get(node, path))); // before it is cut, so no part of a key is left
-            return string.IsNullOrWhiteSpace(text) ? null : text.Length > 500 ? text[..500] : text;
+            var text = mask(ValueConverter.ToText(JsonPath.Get(node, path))); // before it is cut, so no part of a key is left
+            return Short(text);
         }
         catch (FormatException) { return null; }
     }
+
+    private static string? Short(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Length > 500 ? text[..500] : text;
 
     // ------------------------------------------------------------------ payloads
 
@@ -497,7 +541,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     {
         var size = cfg.Payload.Mode == PayloadMode.SingleObject ? 1 : Math.Max(1, cfg.Payload.BatchSize);
         // Unconfirmed requests are repeated exactly as they were sent, so their idempotency key does not change.
-        var repeats = records.Where(r => r.RepeatBatch.HasValue).GroupBy(r => r.RepeatBatch).Select(g => g.ToList());
+        var repeats = records.Where(r => r.RepeatBatch.HasValue).GroupBy(r => r.RepeatBatch).Select(g => g.OrderBy(r => r.EarlierAttempt?.Index).ToList());
         return repeats.Concat(records.Where(r => !r.RepeatBatch.HasValue).Chunk(size).Select(c => c.ToList())).ToList();
     }
 
@@ -530,9 +574,9 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     internal static string Hash(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    internal static string IdempotencyKey(Guid companyId, IEnumerable<UploadRecord> batch, bool testMode)
+    internal static string IdempotencyKey(Guid companyId, IEnumerable<UploadRecord> batch, bool testMode, string attempt = "")
     {
-        var material = companyId.ToString("N") + (testMode ? ":test" : ":live") + ":" +
+        var material = companyId.ToString("N") + (testMode ? ":test" : ":live") + ":" + attempt + ":" +
                        string.Join("|", batch.Select(r => r.Key + "=" + r.PayloadHash));
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(material));
         return "dam-" + Convert.ToHexString(hash, 0, 16).ToLowerInvariant();

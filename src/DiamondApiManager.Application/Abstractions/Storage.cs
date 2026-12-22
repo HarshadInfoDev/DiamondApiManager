@@ -50,6 +50,9 @@ public interface ISecretMasker
 {
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
     string? Mask(string? text);
+
+    /// <summary>A masker with the credentials of this moment, read once. For masking many texts in a row.</summary>
+    ISecretMasker Snapshot();
 }
 
 public sealed class SavedSearch

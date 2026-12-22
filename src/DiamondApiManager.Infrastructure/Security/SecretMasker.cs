@@ -39,4 +39,12 @@ public sealed class SecretMasker(ISecretStore secrets) : ISecretMasker
     }
 
     public string? Mask(string? text) => string.IsNullOrEmpty(text) ? text : Sanitizer.MaskValues(text, Values);
+
+    public ISecretMasker Snapshot() => new Fixed(Values);
+
+    private sealed class Fixed(IReadOnlyList<string> values) : ISecretMasker
+    {
+        public string? Mask(string? text) => string.IsNullOrEmpty(text) ? text : Sanitizer.MaskValues(text, values);
+        public ISecretMasker Snapshot() => this;
+    }
 }

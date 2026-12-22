@@ -8,6 +8,8 @@ using DiamondApiManager.Domain.Companies;
 using DiamondApiManager.Domain.Diamonds;
 using DiamondApiManager.Domain.Mapping;
 using DiamondApiManager.Infrastructure.Http;
+using DiamondApiManager.Infrastructure.Security;
+using DiamondApiManager.Infrastructure.Storage;
 
 namespace DiamondApiManager.IntegrationTests;
 
@@ -58,7 +60,6 @@ public class CompanyApiReadinessTests
     private static void PerRecord(PostPayloadSettings p) =>
         (p.RecordResultsPath, p.RecordIdPath, p.RecordStatusPath, p.RecordSuccessValue, p.RecordErrorPath) = ("results", "stock_no", "status", "accepted", "message");
     private static void Flag(PostPayloadSettings p) => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true");
-    private static void StatusCodeOnly(PostPayloadSettings p) { }
     private static void OneByOne(PostPayloadSettings p) => (p.Mode, p.SuccessStatusCodes) = (PayloadMode.SingleObject, [200, 201]);
 
     private static AppHost Host(params Company[] companies)
@@ -398,6 +399,16 @@ public class CompanyApiReadinessTests
     [InlineData(null, "{\"error\":\"account blocked\"}", "application/json", "account blocked")]
     [InlineData(null, "{\"errors\":[{\"message\":\"account blocked\"}]}", "application/json", "account blocked")]
     [InlineData("detail.reason", "{\"detail\":{\"reason\":\"account blocked\"}}", "application/json", "account blocked")]
+    [InlineData("data.error.message", "{\"data\":{\"error\":{\"code\":17,\"message\":\"account blocked\"}}}", "application/json", "account blocked")]
+    [InlineData("message", "{\"message\":\"Upload failed\"}", "application/json", "Upload failed")]
+    [InlineData("message", "{\"error\":{\"code\":17},\"message\":\"see code\"}", "application/json", "17")]
+    [InlineData(null, "{\"success\":false}", "application/json", "false")]
+    [InlineData(null, "{\"Success\":\"False\",\"message\":\"account on hold\"}", "application/json", "account on hold")]
+    [InlineData(null, "{\"status\":\"error\"}", "application/json", "error")]
+    [InlineData(null, "{\"status\":\"FAILED\",\"id\":3}", "application/json", "FAILED")]
+    [InlineData(null, "{\"result\":\"ValidationError\"}", "application/json", "ValidationError")]
+    [InlineData(null, "[{\"error\":\"account blocked\"}]", "application/json", "account blocked")]
+    [InlineData(null, "[{\"id\":1},{\"success\":false}]", "application/json", "false")]
     public async Task Web_page_or_error_with_status_200_is_not_confirmed(string? errorPath, string body, string type, string shown)
     {
         using var server = new ScriptedServer(_ => Http(200, body, type: type));
@@ -421,10 +432,23 @@ public class CompanyApiReadinessTests
     [InlineData(200, "{\"errors\":{},\"error\":\"\"}")]
     [InlineData(200, "{\"errors\":0,\"error\":false}")]
     [InlineData(200, "{\"errors\":{\"price\":[]},\"error\":\" \"}")]
-    public async Task Plain_success_answer_without_a_real_error_is_a_confirmation(int code, string body)
+    [InlineData(200, "{\"error\":\"No error\"}")]
+    [InlineData(200, "{\"error\":\"none\",\"errors\":\"No errors.\"}")]
+    [InlineData(200, "{\"error\":{\"code\":0,\"message\":\"Success\"}}")]
+    [InlineData(200, "{\"error\":{\"code\":\"200\",\"message\":\"Request processed\"}}")]
+    [InlineData(200, "{\"error\":{\"message\":\"OK\"}}")]
+    [InlineData(200, "{\"success\":true,\"status\":\"queued\"}")]
+    [InlineData(200, "{\"status\":\"0 failed\"}")]
+    [InlineData(201, "{\"id\":1,\"message\":\"Diamond created successfully\"}", "message")]
+    [InlineData(201, "{\"id\":1,\"Msg\":\"Thank you\"}", "msg")]
+    [InlineData(200, "{\"result\":{\"description\":\"Stored, 0 errors\"}}", "result.description")]
+    [InlineData(200, "{\"detail\":\"Invalid fields were ignored, diamond stored\"}", "detail")]
+    [InlineData(200, "{\"error\":{\"code\":0,\"message\":\"Operation completed\"}}", "error.message")]
+    [InlineData(200, "{\"id\":1}", "$")]
+    public async Task Plain_success_answer_without_a_real_error_is_a_confirmation(int code, string body, string? errorPath = null)
     {
         using var server = new ScriptedServer(_ => Http(code, body));
-        var c = NewCompany(server.Url, StatusCodeOnly);
+        var c = NewCompany(server.Url, p => p.ErrorMessagePath = errorPath);
         using var host = Host(c);
         Assert.Equal([UploadRecordStatus.Success], Statuses(await Upload(host, c, File(1))));
     }
@@ -432,7 +456,7 @@ public class CompanyApiReadinessTests
     [Fact]
     public async Task Result_with_an_error_message_but_no_status_is_not_confirmed()
     {
-        using var server = new ScriptedServer(_ => Http(200, """{"results":[{"stock_no":"T-1","message":null},{"stock_no":"T-2","message":"certificate missing"}]}"""));
+        using var server = new ScriptedServer(_ => Http(200, """{"results":[{"stock_no":"T-1","message":"Created successfully"},{"stock_no":"T-2","message":"certificate missing"}]}"""));
         var c = NewCompany(server.Url, p => (p.RecordResultsPath, p.RecordIdPath, p.RecordErrorPath) = ("results", "stock_no", "message"));
         using var host = Host(c);
         var s = await Upload(host, c, File(2));
@@ -457,6 +481,47 @@ public class CompanyApiReadinessTests
         Assert.Empty((await upload.PrepareRetryAsync(c, s, includeUnconfirmed: false)).Records);
         Assert.Equal(2, (await Upload(host, c, File(2))).SkippedCount);
         Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData("\"queued\"")]
+    [InlineData("\"PENDING\"")]
+    [InlineData("\"processing\",\"message\":\"will be checked\"")]
+    [InlineData("\"stored\",\"message\":\"see our website\"")]    // a success under another name
+    [InlineData("\"partially failed\"")]
+    [InlineData("\"on hold\"")]                                  // unknown word, no error
+    [InlineData("\"X7\",\"message\":\"No error\"")]
+    public async Task Status_that_is_neither_accepted_nor_refused_is_not_confirmed_and_not_sent_twice(string status)
+    {
+        using var server = new ScriptedServer(_ => Http(200, $$"""{"results":[{"stock_no":"T-1","status":{{status}}}]}"""));
+        var c = NewCompany(server.Url);
+        using var host = Host(c);
+        var s = await Upload(host, c, File(1));
+        Assert.True(s.Records[0] is { Status: UploadRecordStatus.Unknown, CanRetrySafely: false }, s.Records[0].Message);
+        Assert.True((await Upload(host, c, File(1))).Records[0].SkippedAsUnconfirmed);
+        Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData("\"rejected\"")]
+    [InlineData("\"ERROR\"")]
+    [InlineData("\"validation_failed\"")]
+    [InlineData("\"InvalidPrice\"")]
+    [InlineData("\"duplicate\"")]
+    [InlineData("\"declined\"")]
+    [InlineData("\"not accepted\"")]
+    [InlineData("422")]
+    [InlineData("false", "true")]
+    [InlineData("0", "1")]
+    [InlineData("\"X7\",\"message\":\"price missing\"")]
+    public async Task Clear_refusal_of_one_diamond_is_rejected_and_can_be_sent_again(string status, string accepted = "accepted")
+    {
+        using var server = new ScriptedServer(_ => Http(200, $$"""{"results":[{"stock_no":"T-1","status":{{status}}}]}"""));
+        var c = NewCompany(server.Url, p => { PerRecord(p); p.RecordSuccessValue = accepted; });
+        using var host = Host(c);
+        Assert.True((await Upload(host, c, File(1))).Records[0] is { Status: UploadRecordStatus.Failed, CanRetrySafely: true });
+        Assert.Equal(1, (await Upload(host, c, File(1))).FailedCount);
+        Assert.Equal(2, server.Requests.Count);
     }
 
     // ------------------------------------------------------------------ credentials quoted by the company
@@ -506,6 +571,249 @@ public class CompanyApiReadinessTests
         Assert.DoesNotContain(Key, host.AllDataText());
         Assert.Equal("a *** b", (await host.Get<IApiHistoryStore>().QueryAsync(new HistoryQuery())).Single().Message);
         Assert.Equal("a *** b", (await host.Get<IUploadSessionStore>().ListAsync()).Single().Records[0].Message);
+    }
+
+    [Fact]
+    public async Task Only_whole_credentials_are_masked()
+    {
+        var c = NewCompany("http://127.0.0.1:1");
+        using var host = new AppHost();
+        var secrets = host.Get<ISecretStore>();
+        secrets.Set("a", "test");
+        secrets.Set("b", "S100");
+        secrets.Set("c", "p=w/1");
+        string Masked(string text) => host.Get<ISecretMasker>().Mask(text)!;
+        const string harmless = "The latest tests: S1001, XS100, contest, testé.";
+        Assert.Equal(harmless, Masked(harmless));
+        Assert.Equal("***, '***' (***) k=*** latest ***", Masked("test, 'S100' (test) k=S100 latest test"));
+        // Directly after an escaped character it is still the whole value.
+        Assert.Equal(@"k%3D***&x \n*** \u0022***\u0022", Masked(@"k%3Dtest&x \nS100 \u0022test\u0022"));
+        Assert.Equal("*** and ***", Masked("p=w/1 and p%3Dw%2F1"));
+        await host.Get<IApiHistoryStore>().AddAsync(new ApiHistoryEntry { Message = harmless, ResponseBody = "{\"k\":\"S100\"}" });
+        var line = Assert.Single(await host.Get<IApiHistoryStore>().QueryAsync(new HistoryQuery()));
+        Assert.Equal((harmless, "{\"k\":\"***\"}"), (line.Message, line.ResponseBody));
+    }
+
+    [Fact]
+    public async Task Credentials_are_read_once_per_saved_report()
+    {
+        using var host = Host();
+        var store = new CountingSecrets();
+        var masker = new SecretMasker(store);
+        var session = new UploadSession { Records = Enumerable.Range(1, 500).Select(i => new UploadRecord { Key = $"T-{i}", Message = $"a {Key} {i}" }).ToList() };
+        await new JsonUploadSessionStore(host.Get<IAppPaths>(), masker).SaveAsync(session);
+        Assert.Equal(1, store.Reads);
+        Assert.Equal("a *** 500", session.Records[^1].Message);
+    }
+
+    private sealed class CountingSecrets : ISecretStore
+    {
+        public int Reads { get; private set; }
+        public IReadOnlyCollection<string> KnownValues { get { Reads++; return [Key]; } }
+        public string? Get(string key) => null;
+        public void Set(string key, string? value) { }
+        public bool Has(string key) => false;
+        public void RemoveAllForCompany(Guid companyId) { }
+        public IReadOnlyDictionary<string, string> ExportAll() => new Dictionary<string, string>();
+        public void ImportAll(IReadOnlyDictionary<string, string> secrets, bool replace) { }
+        public void Reload() { }
+    }
+
+    // ------------------------------------------------------------------ one idempotency key per attempt
+
+    public enum Answer { Accepted, LostButStored, LostNotStored }
+
+    /// <summary>Holds the last price of each diamond, like a company that updates by stock number.</summary>
+    private sealed class PriceCompany(bool replaysKnownKeys)
+    {
+        private readonly Dictionary<string, string> _answers = [];
+        public Dictionary<string, decimal> Prices { get; } = [];
+        public List<(string Key, string Body, bool Replayed)> Received { get; } = [];
+        public Answer Next { get; set; }
+
+        public string? Respond(string request)
+        {
+            var key = Header(request, "Idempotency-Key")!;
+            var replay = replaysKnownKeys && _answers.ContainsKey(key);
+            Received.Add((key, BodyOf(request).ToJsonString(), replay));
+            if (Next == Answer.LostNotStored) return null;
+            if (!replay)
+                foreach (var i in BodyOf(request)["items"]!.AsArray()) Prices[i!["stock_no"]!.ToString()] = i["price"]!.GetValue<decimal>();
+            _answers[key] = AcceptAll(request);
+            return Next == Answer.Accepted ? _answers[key] : null;
+        }
+    }
+
+    private static Company KeyCompany(string url) => NewCompany(url, p => { PerRecord(p); p.IdempotencyHeaderName = "Idempotency-Key"; });
+    private static readonly UploadOptions SendAgain = new() { AllowResendOfAccepted = true, AllowResendOfUnconfirmed = true };
+
+    [Fact]
+    public async Task Price_100_110_100_ends_at_100_whatever_answers_were_lost()
+    {
+        var problems = new List<string>();
+        foreach (var replays in new[] { true, false })
+        foreach (var first in Enum.GetValues<Answer>())
+        foreach (var second in Enum.GetValues<Answer>())
+        foreach (var third in Enum.GetValues<Answer>())
+        {
+            var name = $"replays {replays}: {first}, {second}, {third}";
+            void Check(bool ok, string what) { if (!ok) problems.Add($"{name}: {what}"); }
+            var company = new PriceCompany(replays);
+            using var server = new ScriptedServer(company.Respond);
+            var c = KeyCompany(server.Url);
+            using var host = Host(c);
+
+            async Task<UploadRecord> Send(AppHost h, decimal price, Answer answer, UploadOptions? options = null)
+            {
+                company.Next = answer;
+                var r = (await Upload(h, c, File(1, price - 1), options)).Records[0]; // File adds 1
+                Check(r.Status != UploadRecordStatus.Success || company.Prices["T-1"] == price, $"{price} shown as uploaded, company has {company.Prices.GetValueOrDefault("T-1")}");
+                return r;
+            }
+
+            await Send(host, 100m, first);
+            await Send(host, 110m, second);
+            Check(company.Received.Count == 2, "a changed price is sent without asking");
+            using var restarted = new AppHost(host.DataRoot);
+            var back = await Send(restarted, 100m, third);
+            var held = first != Answer.Accepted || second != Answer.Accepted;
+            Check(back.SkippedAsUnconfirmed == held, $"back to 100: {back.Status} {back.Message}");
+            if (held) await Send(restarted, 100m, third, SendAgain); // the user decides
+            Check(company.Received.Count == 3 && company.Received.Select(r => r.Key).Distinct().Count() == 3, "three sends, three keys");
+
+            if (third != Answer.Accepted)
+            {
+                using var again = new AppHost(host.DataRoot);
+                Check((await Send(again, 100m, Answer.Accepted)).SkippedAsUnconfirmed, "not sent again without asking");
+                Check((await Send(again, 100m, Answer.Accepted, SendAgain)).Status == UploadRecordStatus.Success, "repeat accepted");
+                Check(company.Received[3].Key == company.Received[2].Key && company.Received[3].Body == company.Received[2].Body, "the repeat is the same request");
+                Check(company.Received[3].Replayed == (replays && third == Answer.LostButStored), "recognised by the company");
+            }
+            Check(company.Prices["T-1"] == 100m, $"the company ends with {company.Prices["T-1"]}");
+            var requests = company.Received.Count;
+            Check((await Send(restarted, 100m, Answer.Accepted)) is { Status: UploadRecordStatus.Skipped, SkippedAsUnconfirmed: false }, "settled");
+            Check(company.Received.Count == requests, "nothing sent after it is settled");
+        }
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public async Task Accepted_data_sent_again_on_purpose_gets_a_new_key()
+    {
+        var company = new PriceCompany(replaysKnownKeys: true);
+        using var server = new ScriptedServer(company.Respond);
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        await Upload(host, c, File(2));
+        Assert.Equal(2, (await Upload(host, c, File(2), SendAgain)).SuccessCount);
+        Assert.Equal((2, false), (company.Received.Select(r => r.Key).Distinct().Count(), company.Received[1].Replayed));
+    }
+
+    [Fact]
+    public async Task Repeat_after_a_restart_is_the_same_request_even_when_the_file_has_changed_around_it()
+    {
+        var company = new PriceCompany(replaysKnownKeys: true) { Next = Answer.LostButStored };
+        using var server = new ScriptedServer(company.Respond);
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        await Upload(host, c, File(2));
+        company.Next = Answer.Accepted;
+        using var restarted = new AppHost(host.DataRoot);
+        var file = File(3);
+        file.Reverse(); // T-3 is new, T-2 and T-1 are in another order
+        var s = await Upload(restarted, c, file, SendAgain);
+        Assert.Equal(3, s.SuccessCount);
+        Assert.Equal((company.Received[0].Key, company.Received[0].Body, true), company.Received[1]);
+        Assert.NotEqual(company.Received[0].Key, company.Received[2].Key);
+
+        // Only one of two unconfirmed diamonds: another request, so another key and a warning for the user.
+        company.Next = Answer.LostButStored;
+        await Upload(restarted, c, File(2, 5000m));
+        var half = await restarted.Get<UploadService>().PrepareAsync(c, File(1, 5000m), SendAgain);
+        Assert.True(half.Records[0] is { Status: UploadRecordStatus.Pending, RepeatBatch: null, EarlierUnconfirmedAt: not null });
+        await restarted.Get<UploadService>().SendAsync(c, half, null, CancellationToken.None);
+        Assert.NotEqual(company.Received[3].Key, company.Received[4].Key);
+    }
+
+    [Fact]
+    public async Task Safe_retry_is_refused_after_other_data_was_sent()
+    {
+        var company = new PriceCompany(replaysKnownKeys: true);
+        using var server = new ScriptedServer(company.Respond);
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        var upload = host.Get<UploadService>();
+        company.Next = Answer.LostNotStored;
+        var lost = await Upload(host, c, File(1, 2000m));
+        Assert.True(lost.Records[0].CanRetrySafely);
+        var prepared = await upload.PrepareRetryAsync(c, lost, includeUnconfirmed: false); // still possible here
+        Assert.Equal(1, prepared.PendingCount);
+        company.Next = Answer.Accepted;
+        await Upload(host, c, File(1));
+
+        Assert.Equal(0, (await upload.PrepareRetryAsync(c, lost, includeUnconfirmed: false)).PendingCount);
+        await upload.SendAsync(c, prepared, null, CancellationToken.None); // checked again at the moment of sending
+        Assert.True(prepared.Records[0].SkippedAsUnconfirmed);
+        Assert.Equal((2, 1001m), (company.Received.Count, company.Prices["T-1"]));
+    }
+
+    [Fact]
+    public async Task Refused_new_attempt_is_not_offered_as_a_safe_repeat_of_the_older_doubt()
+    {
+        var calls = 0;
+        using var server = new ScriptedServer(r => ++calls == 1 ? null : Http(422, """{"error":"closed today"}"""));
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        await Upload(host, c, File(2)); // stored?
+        Assert.Equal(1, (await Upload(host, c, File(1), SendAgain)).FailedCount); // one of them, new key, refused
+        var again = await host.Get<UploadService>().PrepareAsync(c, File(1), SendAgain);
+        Assert.True(again.Records[0] is { RepeatBatch: null, EarlierUnconfirmedAt: not null }); // so the user is warned about duplicates
+        Assert.Equal(1, (await Upload(host, c, File(1))).SkippedCount);
+    }
+
+    [Fact]
+    public async Task Ledger_of_an_older_version_loads_and_its_unconfirmed_data_is_never_sent_automatically()
+    {
+        var company = new PriceCompany(replaysKnownKeys: true);
+        using var server = new ScriptedServer(company.Respond);
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        var upload = host.Get<UploadService>();
+        var hashes = (await upload.PrepareAsync(c, File(2), new UploadOptions())).Records.Select(r => r.PayloadHash).ToList();
+        await System.IO.File.WriteAllTextAsync(Path.Combine(host.Get<IAppPaths>().HistoryDir, JsonUploadLedger.FileName), $$"""
+            { "{{c.Id:N}}|T-1": { "hash": "{{hashes[0]}}", "at": "2026-12-01T10:00:00+05:30" },
+              "{{c.Id:N}}|T-2": { "hash": "", "at": "0001-01-01T00:00:00+00:00", "unconfirmed": { "{{hashes[1]}}": "2026-12-01T10:00:00+05:30" } } }
+            """);
+        var s = await Upload(host, c, File(2));
+        Assert.Equal([false, true], s.Records.Select(r => r.SkippedAsUnconfirmed));
+        Assert.Equal(2, s.SkippedCount);
+        Assert.Empty(company.Received);
+        var allowed = await upload.PrepareAsync(c, File(2), new UploadOptions { AllowResendOfUnconfirmed = true });
+        Assert.True(allowed.Records[1] is { Status: UploadRecordStatus.Pending, RepeatBatch: null }); // the user is warned
+        await upload.SendAsync(c, allowed, null, CancellationToken.None);
+        Assert.Equal(1, allowed.SuccessCount);
+    }
+
+    [Fact]
+    public async Task Restoring_an_old_backup_does_not_bring_an_old_key_back()
+    {
+        var company = new PriceCompany(replaysKnownKeys: true) { Next = Answer.LostButStored };
+        using var server = new ScriptedServer(company.Respond);
+        var c = KeyCompany(server.Url);
+        using var host = Host(c);
+        await Upload(host, c, File(1));
+        var ledger = Path.Combine(host.Get<IAppPaths>().HistoryDir, JsonUploadLedger.FileName);
+        var backup = Path.Combine(host.DataRoot, "ledger-from-backup.json");
+        System.IO.File.Copy(ledger, backup);
+        company.Next = Answer.Accepted;
+        await Upload(host, c, File(1, 2000m));
+
+        JsonUploadLedger.MergeInto(backup, ledger);
+        System.IO.File.Copy(backup, ledger, overwrite: true);
+        using var restored = new AppHost(host.DataRoot);
+        Assert.Equal(1, (await Upload(restored, c, File(1), SendAgain)).SuccessCount);
+        Assert.NotEqual(company.Received[0].Key, company.Received[2].Key);
+        Assert.Equal(1001m, company.Prices["T-1"]);
     }
 
     // ------------------------------------------------------------------ price changes and waiting
