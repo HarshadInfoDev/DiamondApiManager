@@ -33,21 +33,33 @@
                 </Grid>
             </DockPanel>
 
+            <!-- For layouts that hide some of the column headers. A minus sign means descending. -->
+            <DockPanel x:Name="SortBar" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+                <TextBlock Text="Sort by" Style="{StaticResource Text.Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <ComboBox x:Name="SortBox" SelectedIndex="0" AutomationProperties.AutomationId="Companies_Sort">
+                    <ComboBoxItem Content="Favourites first" Tag=""/>
+                    <ComboBoxItem Content="Name" Tag="Name"/>
+                    <ComboBoxItem Content="APIs" Tag="Apis"/>
+                    <ComboBoxItem Content="Status (active first)" Tag="-IsActive"/>
+                    <ComboBoxItem Content="Created (newest first)" Tag="-Company.CreatedAt"/>
+                </ComboBox>
+            </DockPanel>
+
             <Grid>
                 <DataGrid x:Name="CompaniesGrid" Tag="Wide" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True"
                           AutomationProperties.AutomationId="Companies_Grid" RowHeight="NaN" MinRowHeight="44">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Width="44" CanUserSort="False">
+                        <DataGridTemplateColumn Width="44" MinWidth="44" CanUserSort="False">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Button Style="{StaticResource Button.Ghost}" Padding="4" ToolTip="Mark as favourite (shown first everywhere)"
+                                    <Button Style="{StaticResource Button.Ghost}" Padding="4" ToolTip="Mark as favourite (shown first everywhere)" AutomationProperties.Name="Favourite"
                                             Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                         <TextBlock Text="{Binding FavoriteGlyph}" Style="{StaticResource Text.Icon}" FontSize="14" Foreground="{DynamicResource Brush.Gold}"/>
                                     </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Company" Width="*" MinWidth="225" SortMemberPath="Name">
+                        <DataGridTemplateColumn x:Name="NameColumn" Header="Company" Width="*" MinWidth="225" SortMemberPath="Name" ClipboardContentBinding="{Binding Name}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel VerticalAlignment="Center" Margin="0,5">
@@ -78,8 +90,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn x:Name="ApisColumn" Header="APIs" Binding="{Binding Apis}" Width="110"/>
-                        <DataGridTemplateColumn x:Name="StatusColumn" Header="Status" Width="90" SortMemberPath="IsActive">
+                        <DataGridTextColumn x:Name="ApisColumn" Header="APIs" Binding="{Binding Apis}" Width="110" MinWidth="110"/>
+                        <DataGridTemplateColumn x:Name="StatusColumn" Header="Status" Width="90" MinWidth="90" SortMemberPath="IsActive">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Border CornerRadius="10" Padding="9,2" HorizontalAlignment="Left" Background="{Binding IsActive, Converter={StaticResource StatusSoftBrush}}">
@@ -88,8 +100,8 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn x:Name="CreatedColumn" Header="Created" Binding="{Binding Created}" Width="110"/>
-                        <DataGridTemplateColumn x:Name="ActionsColumn" Header="" Width="240" CanUserSort="False" CellTemplate="{StaticResource RowActions}"/>
+                        <DataGridTextColumn x:Name="CreatedColumn" Header="Created" Binding="{Binding Created}" Width="110" MinWidth="110"/>
+                        <DataGridTemplateColumn x:Name="ActionsColumn" Header="" Width="240" MinWidth="240" CanUserSort="False" CellTemplate="{StaticResource RowActions}"/>
                     </DataGrid.Columns>
                 </DataGrid>
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding Rows.Count, Converter={StaticResource HasValue}, ConverterParameter=invert}">

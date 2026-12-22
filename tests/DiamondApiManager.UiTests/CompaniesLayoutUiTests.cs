@@ -56,6 +56,8 @@ public class CompaniesLayoutUiTests
 
         foreach (var (width, height) in Sizes)
         {
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" && (width > DisplaySize.Current.Width || height > DisplaySize.Current.Height))
+                continue; // a PC with a smaller screen checks the sizes that fit
             Resize(app, width, height);
             var size = $"{width}x{height}";
             var window = Box(app.Window);
@@ -74,12 +76,21 @@ public class CompaniesLayoutUiTests
                 if (text is null) problems.Add($"{size}: '{name}' is not on the page");
                 else if (!Shown(text, gridBox, 150)) problems.Add($"{size}: '{name}' is cut off: {Box(text)} in {gridBox}");
             }
-            foreach (var name in new[] { "API setup", "Mapping", "History" })
+            foreach (var name in new[] { "Favourite", "API setup", "Mapping", "History" })
             {
                 var buttons = Buttons(grid, name);
                 if (buttons.Length != 3) problems.Add($"{size}: {buttons.Length} '{name}' buttons for 3 companies");
-                problems.AddRange(buttons.Where(b => !Shown(b, gridBox, 45)).Select(b => $"{size}: '{name}' is cut off: {Box(b)} in {gridBox}"));
+                problems.AddRange(buttons.Where(b => !Shown(b, gridBox, name == "Favourite" ? 18 : 45)).Select(b => $"{size}: '{name}' is cut off: {Box(b)} in {gridBox}"));
             }
+
+            // Nothing in a row is cut off by the row's height, and the columns fill the list (17 is the scroll bar).
+            foreach (var row in grid.FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem)))
+                problems.AddRange(row.FindAllDescendants(cf => cf.ByControlType(ControlType.Text).Or(cf.ByControlType(ControlType.Button)))
+                    .Where(e => Box(e) is { Height: > 0 } b && (b.Top < Box(row).Top - 1 || b.Bottom > Box(row).Bottom + 1))
+                    .Select(e => $"{size}: '{e.Name}' does not fit in its row: {Box(e)} in {Box(row)}"));
+            var headers = grid.FindAllDescendants(cf => cf.ByControlType(ControlType.HeaderItem)).Where(h => Box(h).Width > 0).ToList();
+            if (headers.Count == 0 || headers.Max(h => Box(h).Right) < gridBox.Right - 22)
+                problems.Add($"{size}: empty space beside the columns: {string.Join(", ", headers.Select(h => $"{h.Name} {Box(h)}"))} in {gridBox}");
 
             // The details of the selected company stay open while resizing, and its last button can be reached.
             Assert.Equal(LongName, app.Find("Company_Name").AsTextBox().Text);
@@ -114,18 +125,39 @@ public class CompaniesLayoutUiTests
         // Company B becomes a favourite and moves to the top.
         int Top(string name) => Box(app.Find("Companies_Grid").FindFirstDescendant(cf => cf.ByControlType(ControlType.Text).And(cf.ByName(name)))!).Top;
         Assert.True(Top(CompanyA) < Top(CompanyB));
-        var star = app.Find("Companies_Grid").FindAllDescendants(cf => cf.ByControlType(ControlType.Button))
-            .Where(b => Box(b).Width is > 0 and < 45).OrderBy(b => Box(b).Top).Last();
+        var star = Buttons(app.Find("Companies_Grid"), "Favourite").OrderBy(b => Box(b).Top).Last();
         star.Click();
         Assert.True(app.WaitFor(() => Top(CompanyB) < Top(CompanyA), 10));
         app.Shot("favourite");
+
+        // Windows that hide column headers offer the same sorting in a box.
+        if (width < 1600)
+        {
+            app.SelectCombo("Companies_Sort", "Name");
+            Assert.True(app.WaitFor(() => Top(CompanyA) < Top(CompanyB), 10));
+            app.Navigate("settings");
+            app.Navigate("companies");
+            Assert.True(Top(CompanyA) < Top(CompanyB));
+            app.SelectCombo("Companies_Sort", "Status (active first)");
+            app.SelectCombo("Companies_Sort", "Created (newest first)");
+            app.SelectCombo("Companies_Sort", "Favourites first");
+            Assert.True(app.WaitFor(() => Top(CompanyB) < Top(CompanyA), 10));
+        }
+        else Assert.Null(app.Window.FindFirstDescendant(cf => cf.ByAutomationId("Companies_Sort")));
 
         // A real mouse click selects the row first; the button must still get the click, for the right company.
         foreach (var (button, page, combo) in new[] { ("API setup", "API Configuration", "Api_Company"), ("Mapping", "Field Mapping", "Mapping_Company"), ("History", "API History", "") })
         {
             Buttons(app.Find("Companies_Grid"), button).OrderBy(b => Box(b).Top).Last().Click();
             Assert.True(app.WaitFor(() => app.PageTitle() == page, 10), $"{button} opened '{app.PageTitle()}'");
-            if (combo.Length > 0) Assert.Equal(CompanyA, app.Find(combo).AsComboBox().SelectedItem?.Name);
+            if (combo.Length > 0)
+            {
+                var box = app.Find(combo).AsComboBox();
+                box.Expand(); // WPF gives the company name only while the list is open
+                var company = box.SelectedItem?.Text;
+                box.Collapse();
+                Assert.Equal(CompanyA, company);
+            }
             app.Navigate("companies");
         }
         app.Close();
