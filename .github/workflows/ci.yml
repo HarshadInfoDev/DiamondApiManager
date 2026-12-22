@@ -28,6 +28,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Read product version
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = "$($props.Project.PropertyGroup.Version)".Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "No valid <Version> in Directory.Build.props: '$version'" }
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match version $version in Directory.Build.props. Nothing is released."
+          }
+          Write-Host "Product version: $version"
+          "PACKAGE=artifacts/package/DiamondApiManager-$version-win-x64" >> $env:GITHUB_ENV
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -99,7 +111,7 @@ jobs:
       - name: Package ZIP
         shell: pwsh
         run: |
-          $root = "artifacts/package/DiamondApiManager-1.0.0-win-x64"
+          $root = $env:PACKAGE
           New-Item -ItemType Directory -Force $root | Out-Null
           Copy-Item -Recurse artifacts/publish/DiamondApiManager/* $root
           New-Item -ItemType Directory -Force "$root/MockServer-for-testing" | Out-Null
@@ -110,7 +122,7 @@ jobs:
           Copy-Item docs/USER_GUIDE.md "$root/USER_GUIDE.md"
           $unexpected = Get-ChildItem $root -File | Where-Object { $_.Extension -in '.pdb', '.dll' }
           if ($unexpected) { $unexpected | Format-Table Name; throw "Unexpected files next to the EXE" }
-          Compress-Archive -Path "$root/*" -DestinationPath "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip" -Force
+          Compress-Archive -Path "$root/*" -DestinationPath "$root.zip" -Force
           Get-ChildItem -Recurse $root | Select-Object FullName, Length | Format-Table -AutoSize
           Get-FileHash artifacts/package/*.zip -Algorithm SHA256
 
@@ -120,14 +132,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
-          $zip = "artifacts/package/DiamondApiManager-1.0.0-win-x64.zip"
-          $exe = "artifacts/package/DiamondApiManager-1.0.0-win-x64/DiamondApiManager.exe"
+          $tag = $env:GITHUB_REF_NAME
+          # The files of a published release are never replaced: also not by running this workflow again.
+          $view = gh release view $tag 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Its files were not changed." }
+          if ($view -notmatch 'release not found') { throw "Could not check whether release $tag exists: $view" }
+          $zip = "$env:PACKAGE.zip"
+          $exe = "$env:PACKAGE/DiamondApiManager.exe"
           Get-FileHash $zip, $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content artifacts/package/SHA256SUMS.txt
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { gh release upload $tag $zip $exe artifacts/package/SHA256SUMS.txt --clobber }
-          else { gh release create $tag $zip $exe artifacts/package/SHA256SUMS.txt --title "Diamond API Manager $tag" --notes-file docs/RELEASE_NOTES.md }
-          if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
+          gh release create $tag $zip $exe artifacts/package/SHA256SUMS.txt --verify-tag --title "Diamond API Manager $tag" --notes-file docs/RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) { throw "Creating the release failed" }
 
       - name: Stop mock server
         if: always()
@@ -180,4 +194,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DiamondApiManager-win-x64
-          path: artifacts/package/DiamondApiManager-1.0.0-win-x64.zip
+          path: ${{ env.PACKAGE }}.zip
