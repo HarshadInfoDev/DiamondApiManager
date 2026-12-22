@@ -83,8 +83,8 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel Margin="0,0,14,0">
-                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <DockPanel x:Name="Pager" DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
+                    <StackPanel x:Name="PagerButtons" Orientation="Horizontal" DockPanel.Dock="Right">
                         <TextBlock Text="Rows per page" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Text.Muted}"/>
                         <ComboBox ItemsSource="{Binding PageSizes}" SelectedItem="{Binding PageSize}" Width="80"/>
                         <Button Content="&#x2039; Previous" Command="{Binding PrevPageCommand}" Margin="10,0,6,0"/>

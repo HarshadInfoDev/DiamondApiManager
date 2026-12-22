@@ -10,6 +10,8 @@ public partial class DownloadView
     {
         InitializeComponent();
         PageLayout.FillOrScroll(Viewer, Page);
+        // Beside the buttons the page text needs about 180; without that room it goes below them instead of wrapping letter by letter.
+        Pager.SizeChanged += (_, e) => DockPanel.SetDock(PagerButtons, e.NewSize.Width < 540 ? Dock.Top : Dock.Right);
     }
 
     private DownloadViewModel? Vm => DataContext as DownloadViewModel;

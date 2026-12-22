@@ -87,7 +87,9 @@ internal static class PageChecks
 
     private static void Page(AppDriver app, string page, List<string> problems)
     {
-        Thread.Sleep(400);
+        var window = app.Window.BoundingRectangle;
+        FlaUI.Core.Input.Mouse.Position = new Point(window.Left + 300, window.Top + 14); // on the title bar, so that no tooltip covers the page
+        Thread.Sleep(600);
         app.Shot(page);
         var seen = 0;
         foreach (var control in Controls(app.Window).ToList())
