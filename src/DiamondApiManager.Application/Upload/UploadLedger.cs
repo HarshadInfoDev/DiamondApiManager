@@ -8,7 +8,7 @@ public enum LedgerClaimResult
     ClaimedAgain,
     /// <summary>Do not send: identical data was already accepted.</summary>
     AlreadyAccepted,
-    /// <summary>Do not send: identical data was sent (or is being sent by another window) and is not confirmed.</summary>
+    /// <summary>Do not send: identical data, or a later change of accepted data, was sent (or is being sent by another window) and is not confirmed.</summary>
     AlreadySentUnconfirmed
 }
 
@@ -25,10 +25,16 @@ public sealed record LedgerClaimRequest(string Key, string PayloadHash, bool All
 /// </summary>
 public interface IUploadLedger
 {
-    /// <summary>When the same record key with the same payload hash was accepted before, returns the time; else null.</summary>
+    /// <summary>
+    /// When the same record key with the same payload hash was accepted before, returns the time; else null.
+    /// Also null when other data for the record was sent later without a clear answer.
+    /// </summary>
     Task<DateTimeOffset?> FindAcceptedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default);
 
-    /// <summary>When the same data was sent before without a clear answer, returns the time; else null.</summary>
+    /// <summary>
+    /// When the same data was sent before without a clear answer, returns the time; else null. Data that was accepted counts
+    /// too when a later change was never confirmed, because the company may have either version.
+    /// </summary>
     Task<DateTimeOffset?> FindUnconfirmedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default);
 
     /// <summary>Checks and notes the records in one step (also across two running windows). One result per request, same order.</summary>

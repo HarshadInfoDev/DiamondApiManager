@@ -45,6 +45,13 @@ public interface ISecretStore
     void Reload();
 }
 
+/// <summary>Replaces credentials in text that is shown or stored; the rest of the text stays readable.</summary>
+public interface ISecretMasker
+{
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
+    string? Mask(string? text);
+}
+
 public sealed class SavedSearch
 {
     public string Name { get; set; } = string.Empty;

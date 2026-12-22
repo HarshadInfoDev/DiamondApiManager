@@ -7,6 +7,7 @@ using DiamondApiManager.Application.Upload;
 using DiamondApiManager.Domain.Companies;
 using DiamondApiManager.Domain.Diamonds;
 using DiamondApiManager.Domain.Mapping;
+using DiamondApiManager.Infrastructure.Http;
 
 namespace DiamondApiManager.IntegrationTests;
 
@@ -18,13 +19,11 @@ public class RunsAlone;
 /// What the first uploads of one or two diamonds to a real company can run into: every kind of answer, duplicates, limits and
 /// credentials. The "company" is a scripted server on this computer. No real company is contacted, so passing these tests
 /// does not prove that any real company works.
-/// Tests with a Skip reason show a known defect: they state the wanted result and fail today.
 /// </summary>
 [Collection(nameof(RunsAlone))]
 public class CompanyApiReadinessTests
 {
     private const string Key = "partner-key-9f27c1";
-    private const string Defect = "Known defect, not fixed yet: ";
 
     private static string Http(int code, string body, string headers = "", string type = "application/json") =>
         $"HTTP/1.1 {code} X\r\nContent-Type: {type}\r\n{headers}Content-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
@@ -376,93 +375,197 @@ public class CompanyApiReadinessTests
         Assert.DoesNotContain(base64, text);
     }
 
-    // ------------------------------------------------------------------ known defects
+    // ------------------------------------------------------------------ answers that are neither yes nor no
 
-    [Theory(Skip = Defect + "a 2xx code missing from 'Success HTTP codes' is shown as Rejected, so the same file is sent twice.")]
+    [Theory]
     [InlineData(202)]
     [InlineData(204)]
-    public async Task Success_code_that_is_not_in_the_list_is_not_confirmed(int code)
+    public async Task Success_code_that_is_not_in_the_list_is_not_confirmed_and_not_sent_twice(int code)
     {
         using var server = new ScriptedServer(_ => Http(code, ""));
         var c = NewCompany(server.Url, OneByOne); // 200, 201
         using var host = Host(c);
-        Assert.Equal([UploadRecordStatus.Unknown], Statuses(await Upload(host, c, File(1))));
+        var s = await Upload(host, c, File(1));
+        Assert.Equal([UploadRecordStatus.Unknown], Statuses(s));
+        Assert.Contains($"HTTP {code}", s.Records[0].Message);
         await Upload(host, c, File(1));
         Assert.Single(server.Requests);
     }
 
-    [Theory(Skip = Defect + "without a success flag or results path, any 200 answer is shown as Uploaded.")]
-    [InlineData("<html><body>Please sign in</body></html>", "text/html")]
-    [InlineData("{\"error\":\"account blocked\"}", "application/json")]
-    public async Task Web_page_or_error_with_status_200_is_not_shown_as_uploaded(string body, string type)
+    [Theory]
+    [InlineData(null, "<!DOCTYPE html><html><body>Please sign in</body></html>", "text/html", "web page")]
+    [InlineData(null, "\r\n<!-- gateway --><HTML><body>Maintenance</body></HTML>", "application/json", "web page")]
+    [InlineData(null, "{\"error\":\"account blocked\"}", "application/json", "account blocked")]
+    [InlineData(null, "{\"errors\":[{\"message\":\"account blocked\"}]}", "application/json", "account blocked")]
+    [InlineData("detail.reason", "{\"detail\":{\"reason\":\"account blocked\"}}", "application/json", "account blocked")]
+    public async Task Web_page_or_error_with_status_200_is_not_confirmed(string? errorPath, string body, string type, string shown)
     {
         using var server = new ScriptedServer(_ => Http(200, body, type: type));
+        var c = NewCompany(server.Url, p => p.ErrorMessagePath = errorPath); // no success flag, no results path
+        using var host = Host(c);
+        var r = (await Upload(host, c, File(1))).Records[0];
+        Assert.Equal(UploadRecordStatus.Unknown, r.Status);
+        Assert.Contains(shown, r.Message);
+        Assert.True((await Upload(host, c, File(1))).Records[0].SkippedAsUnconfirmed);
+        Assert.Single(server.Requests);
+    }
+
+    [Theory]
+    [InlineData(200, "")]
+    [InlineData(204, "")]
+    [InlineData(200, "OK")]
+    [InlineData(200, "<?xml version=\"1.0\"?><result>stored</result>")]
+    [InlineData(201, "{\"id\":\"B-1\",\"message\":\"stored\"}")]
+    [InlineData(200, "[{\"id\":1}]")]
+    [InlineData(200, "{\"errors\":[],\"error\":null}")]
+    [InlineData(200, "{\"errors\":{},\"error\":\"\"}")]
+    [InlineData(200, "{\"errors\":0,\"error\":false}")]
+    [InlineData(200, "{\"errors\":{\"price\":[]},\"error\":\" \"}")]
+    public async Task Plain_success_answer_without_a_real_error_is_a_confirmation(int code, string body)
+    {
+        using var server = new ScriptedServer(_ => Http(code, body));
         var c = NewCompany(server.Url, StatusCodeOnly);
         using var host = Host(c);
-        Assert.NotEqual(UploadRecordStatus.Success, (await Upload(host, c, File(1))).Records[0].Status);
+        Assert.Equal([UploadRecordStatus.Success], Statuses(await Upload(host, c, File(1))));
     }
 
-    [Fact(Skip = Defect + "without a status path in the results, a diamond with an error message is shown as Uploaded.")]
-    public async Task Result_with_an_error_message_but_no_status_is_not_shown_as_uploaded()
+    [Fact]
+    public async Task Result_with_an_error_message_but_no_status_is_not_confirmed()
     {
-        using var server = new ScriptedServer(_ => Http(200, """{"results":[{"stock_no":"T-1"},{"stock_no":"T-2","message":"certificate missing"}]}"""));
+        using var server = new ScriptedServer(_ => Http(200, """{"results":[{"stock_no":"T-1","message":null},{"stock_no":"T-2","message":"certificate missing"}]}"""));
         var c = NewCompany(server.Url, p => (p.RecordResultsPath, p.RecordIdPath, p.RecordErrorPath) = ("results", "stock_no", "message"));
         using var host = Host(c);
-        Assert.Equal([UploadRecordStatus.Success, UploadRecordStatus.Failed], Statuses(await Upload(host, c, File(2))));
+        var s = await Upload(host, c, File(2));
+        Assert.Equal([UploadRecordStatus.Success, UploadRecordStatus.Unknown], Statuses(s));
+        Assert.Contains("certificate missing", s.Records[1].Message);
     }
 
-    [Fact(Skip = Defect + "a key repeated in the company's error message is saved as plain text in history and in the upload report.")]
-    public async Task Key_repeated_in_the_error_message_is_not_written_to_disk()
+    [Theory]
+    [InlineData("status", "\"state\":\"accepted\"")]        // another name than configured
+    [InlineData("status", "\"status\":null")]
+    [InlineData("status", "\"status\":{\"code\":\"accepted\"}")]
+    [InlineData(null, "\"status\":\"accepted\"")]             // the path was forgotten
+    public async Task Result_without_a_readable_status_is_not_confirmed_and_not_sent_twice(string? statusPath, string status)
     {
-        using var server = new ScriptedServer(r => Http(401, $$"""{"error":"Invalid key {{Header(r, "X-Partner-Key")}}"}"""));
-        var c = NewCompany(server.Url);
+        using var server = new ScriptedServer(_ => Http(200, $$"""{"results":[{"stock_no":"T-1",{{status}}},{"stock_no":"T-2",{{status}}}]}"""));
+        var c = NewCompany(server.Url, p => { PerRecord(p); p.RecordStatusPath = statusPath; });
         using var host = Host(c);
-        await Upload(host, c, File(1));
+        var s = await Upload(host, c, File(2));
+        Assert.All(s.Records, r => Assert.True(r is { Status: UploadRecordStatus.Unknown, CanRetrySafely: false }));
+        Assert.All(s.Records, r => Assert.Contains("without a status", r.Message));
+        var upload = host.Get<UploadService>();
+        Assert.Empty((await upload.PrepareRetryAsync(c, s, includeUnconfirmed: false)).Records);
+        Assert.Equal(2, (await Upload(host, c, File(2))).SkippedCount);
+        Assert.Single(server.Requests);
+    }
+
+    // ------------------------------------------------------------------ credentials quoted by the company
+
+    [Theory]
+    [InlineData(AuthType.ApiKey)]
+    [InlineData(AuthType.BearerToken)]
+    [InlineData(AuthType.Basic)]
+    [InlineData(AuthType.OAuth2ClientCredentials)]
+    public async Task Credentials_quoted_in_an_error_are_masked_everywhere_and_the_reason_stays_readable(AuthType type)
+    {
+        const string token = "tok-secret-abcdef";
+        using var server = new ScriptedServer(r =>
+        {
+            if (r.StartsWith("POST /token")) return Http(200, $$"""{"access_token":"{{token}}","expires_in":3600}""");
+            var quoted = type == AuthType.ApiKey ? Header(r, "X-Partner-Key") : Header(r, "Authorization")!.Split(' ')[1];
+            // Once in the middle, and once from character 490, where a text is cut off after 500.
+            var start = $"No upload right for {quoted} on this account. ";
+            return Http(403, $$"""{"error":"{{start.PadRight(490, '.')}}{{quoted}}"}""");
+        });
+        var c = NewCompany(server.Url);
+        c.PostApi!.Auth = new AuthSettings { Type = type, ApiKeyName = "X-Partner-Key", Username = "office", ClientId = "client", TokenUrl = server.Url + "/token" };
+        using var host = new AppHost(fileLogging: true);
+        foreach (var name in new[] { SecretKeys.ApiKey, SecretKeys.BearerToken, SecretKeys.Password, SecretKeys.ClientSecret })
+            host.Get<ISecretStore>().Set(SecretKeys.For(c.Id, ApiDirection.Post, name), Key);
+        var s = await Upload(host, c, File(1));
+        await Serilog.Log.CloseAndFlushAsync();
+
+        var text = host.AllDataText();
+        foreach (var secret in new[] { Key, token, Convert.ToBase64String(Encoding.UTF8.GetBytes("office:" + Key)) })
+        {
+            Assert.DoesNotContain(secret[..8], text); // not even the beginning
+            Assert.DoesNotContain(secret[..8], s.Records[0].Message);
+        }
+        Assert.Contains("No upload right for *** on this account.", text);
+        Assert.Contains("No upload right for *** on this account.", s.Records[0].Message);
+    }
+
+    [Fact]
+    public async Task Whatever_is_handed_to_the_stores_is_masked()
+    {
+        var c = NewCompany("http://127.0.0.1:1");
+        using var host = Host(c);
+        var entry = new ApiHistoryEntry { Message = $"a {Key} b", Url = $"http://x/{Key}", RequestHeaders = $"H: {Key}", RequestBody = Key, ResponseBody = Key };
+        await host.Get<IApiHistoryStore>().AddAsync(entry);
+        await host.Get<IUploadSessionStore>().SaveAsync(new UploadSession { Records = [new UploadRecord { Key = "T-1", Message = $"a {Key} b" }] });
         Assert.DoesNotContain(Key, host.AllDataText());
+        Assert.Equal("a *** b", (await host.Get<IApiHistoryStore>().QueryAsync(new HistoryQuery())).Single().Message);
+        Assert.Equal("a *** b", (await host.Get<IUploadSessionStore>().ListAsync()).Single().Records[0].Message);
     }
 
-    [Fact(Skip = Defect + "an access token repeated in the company's error message is saved as plain text.")]
-    public async Task Access_token_repeated_in_the_error_message_is_not_written_to_disk()
-    {
-        using var server = new ScriptedServer(r => r.StartsWith("POST /token")
-            ? Http(200, """{"access_token":"tok-secret-abcdef","expires_in":3600}""")
-            : Http(403, """{"error":"No upload right for tok-secret-abcdef"}"""));
-        var c = NewCompany(server.Url);
-        c.PostApi!.Auth = new AuthSettings { Type = AuthType.OAuth2ClientCredentials, ClientId = "client", TokenUrl = server.Url + "/token" };
-        using var host = Host(c);
-        host.Get<ISecretStore>().Set(SecretKeys.For(c.Id, ApiDirection.Post, SecretKeys.ClientSecret), "client-secret-551");
-        await Upload(host, c, File(1));
-        Assert.DoesNotContain("tok-secret-abcdef", host.AllDataText());
-    }
+    // ------------------------------------------------------------------ price changes and waiting
 
-    [Fact(Skip = Defect + "going back to the old price is skipped although a newer price may have reached the company.")]
-    public async Task Old_price_after_an_unconfirmed_new_price_is_not_called_already_accepted()
+    [Fact]
+    public async Task Old_price_after_an_unconfirmed_new_price_is_held_back_until_the_user_decides()
     {
         var calls = 0;
         using var server = new ScriptedServer(r => ++calls == 2 ? null : AcceptAll(r)); // the second price is stored, its answer lost
         var c = NewCompany(server.Url);
         using var host = Host(c);
         await Upload(host, c, File(1));
-        await Upload(host, c, File(1, 2000m));
-        var back = (await Upload(host, c, File(1))).Records[0];
-        Assert.False(back is { Status: UploadRecordStatus.Skipped, SkippedAsUnconfirmed: false }, back.Message);
+        Assert.Equal([UploadRecordStatus.Unknown], Statuses(await Upload(host, c, File(1, 2000m))));
+
+        // The company may have either price: not "already accepted", and not sent without asking. Also not by an upload prepared earlier.
+        using var restarted = new AppHost(host.DataRoot);
+        var back = (await Upload(restarted, c, File(1))).Records[0];
+        Assert.True(back is { Status: UploadRecordStatus.Skipped, SkippedAsUnconfirmed: true }, back.Message);
+        Assert.Contains("never confirmed", back.Message);
+        Assert.Equal(2, calls);
+
+        // The user decides to send it; once accepted it is settled and never sent again.
+        Assert.Equal(1, (await Upload(restarted, c, File(1), new UploadOptions { AllowResendOfUnconfirmed = true })).SuccessCount);
+        var settled = (await Upload(restarted, c, File(1))).Records[0];
+        Assert.True(settled is { Status: UploadRecordStatus.Skipped, SkippedAsUnconfirmed: false }, settled.Message);
+        Assert.Equal(3, calls);
     }
 
-    [Fact(Skip = Defect + "a Retry-After given as a date is ignored; the request is repeated after 2 seconds.")]
-    public async Task Too_many_requests_with_a_date_waits_until_then()
+    [Fact]
+    public async Task Old_price_prepared_before_the_new_price_got_lost_is_not_sent_either()
     {
         var calls = 0;
-        var until = DateTimeOffset.UtcNow.AddSeconds(6);
-        var repeatedAt = DateTimeOffset.MinValue;
-        using var server = new ScriptedServer(r =>
-        {
-            if (++calls == 1) return Http(429, "", $"Retry-After: {until:R}\r\n");
-            repeatedAt = DateTimeOffset.UtcNow;
-            return AcceptAll(r);
-        });
+        using var server = new ScriptedServer(r => ++calls == 2 ? null : AcceptAll(r));
         var c = NewCompany(server.Url);
         using var host = Host(c);
+        var upload = host.Get<UploadService>();
+        var prepared = await upload.PrepareAsync(c, File(1), new UploadOptions()); // window 1 waits on the review page
         await Upload(host, c, File(1));
-        Assert.True(repeatedAt >= until.AddSeconds(-1), $"Repeated {(until - repeatedAt).TotalSeconds:N1} seconds too early.");
+        await Upload(host, c, File(1, 2000m));
+        await upload.SendAsync(c, prepared, null, CancellationToken.None);
+        Assert.True(prepared.Records[0] is { Status: UploadRecordStatus.Skipped, SkippedAsUnconfirmed: true }, prepared.Records[0].Message);
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData(6, 5, 6.5)]
+    [InlineData(3600, 30, 30)]  // never longer than 30 seconds, like a number of seconds
+    [InlineData(-60, 0, 0)]     // already over
+    public async Task Too_many_requests_with_a_date_waits_until_then(int seconds, double atLeast, double atMost)
+    {
+        var calls = 0;
+        // The company's clock is two hours ahead of this computer: only the difference between its own times counts.
+        using var server = new ScriptedServer(r => ++calls == 1
+            ? Http(429, "", $"Date: {DateTimeOffset.UtcNow.AddHours(2):R}\r\nRetry-After: {DateTimeOffset.UtcNow.AddHours(2).AddSeconds(seconds):R}\r\n")
+            : AcceptAll(r));
+        var c = NewCompany(server.Url);
+        using var host = Host(c);
+        var waited = new List<TimeSpan>();
+        ((ApiHttpClient)host.Get<IApiClient>()).Delay = (t, _) => { waited.Add(t); return Task.CompletedTask; };
+        Assert.Equal(1, (await Upload(host, c, File(1))).SuccessCount);
+        Assert.InRange(Assert.Single(waited).TotalSeconds, atLeast, atMost);
     }
 }

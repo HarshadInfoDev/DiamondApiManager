@@ -93,6 +93,9 @@ public static partial class Sanitizer
         }
     }
 
+    /// <summary>Masks only the given values and leaves all other text as it is.</summary>
+    public static string MaskValues(string text, IEnumerable<string> values) => ReplaceKnown(text, values);
+
     private static string ReplaceKnown(string text, IEnumerable<string> knownSecrets)
     {
         foreach (var s in knownSecrets.Where(s => !string.IsNullOrEmpty(s) && s.Length >= 4).OrderByDescending(s => s.Length))

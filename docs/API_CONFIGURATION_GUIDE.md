@@ -77,9 +77,9 @@ Same as above. **Use the same authentication as the download API** copies the se
 | a list inside an object: `{ "source": "x", "items": [ ... ] }` | List inside an object (envelope): *Path of the list* = `items`, *Fixed fields* = `source` → `x` |
 
 ### How to read the company's answer
-- **Success HTTP codes**: e.g. `200, 201`. Leave empty to accept any 2xx.
+- **Success HTTP codes**: e.g. `200, 201`. Leave empty to accept any 2xx. When the company answers another 2xx code (e.g. `202`), the records are shown as *Not confirmed*.
 - **Success flag path / value**: if the company always answers 200 but says `"success": false` on failure, use path `success` and value `true`.
-- **Error message path**: where the reason is, e.g. `error` or `errors[0].message`.
+- **Error message path**: where the reason is, e.g. `error` or `errors[0].message`. Do not enter a field that also contains text after a successful upload.
 - **Per-diamond results** (bulk uploads where some can fail): results path (e.g. `results`), the diamond id path inside each result (e.g. `stock_no`), the status path (e.g. `status`), the value that means accepted (e.g. `accepted`), and the error path (e.g. `message`).
 - **Our field used as diamond id**: `StockNumber` (default) or `DiamondCode`, whichever the company echoes back.
 
@@ -91,10 +91,11 @@ Same as above. **Use the same authentication as the download API** copies the se
 
 - **https only**: when an address starts with `http://` and is not on this computer, saving asks for your permission, because credentials would travel unencrypted. Until you allow it, nothing is sent.
 - **Redirects**: if the company has moved its upload address, the upload stops with the new address in the message. Enter that address here.
-- **Per-diamond results**: when a results path is set but the answer contains no results, the records are shown as *Not confirmed*.
+- **Per-diamond results**: when a results path is set but the answer contains no results, the records are shown as *Not confirmed*. The same happens to a diamond whose result has no status at the status path, or, when no accepted value is entered, has an error message.
+- **No success flag and no results path**: the HTTP code alone decides. Only a web page or an answer with an error (at the error message path, or in a field `error` or `errors`) is shown as *Not confirmed*.
 
 ### Duplicate protection
-The application remembers which record versions each company accepted, and which were sent without a clear answer. Sending identical data again is skipped unless you explicitly allow it. Changed data (for example a new price) is sent normally.
+The application remembers which record versions each company accepted, and which were sent without a clear answer. Sending identical data again is skipped unless you explicitly allow it. Changed data (for example a new price) is sent normally. If the company never confirmed such a change, going back to the earlier data is held back too, because it is not clear which version they have.
 
 ---
 
@@ -117,4 +118,4 @@ Some companies use formats that field mapping cannot express, for example measur
 - The exact URLs, authentication and payload formats of each real company.
 - Whether each company supports idempotency keys and a test mode.
 - Company-specific code lists (shape, colour, fluorescence codes) for the value translations.
-- Rate limits: the application already waits and retries once on HTTP 429.
+- Rate limits: the application already waits (at most 30 seconds) and retries once on HTTP 429.

@@ -32,7 +32,7 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
         ReadAsync(all => Accepted(all, K(companyId, key), payloadHash), ct);
 
     public Task<DateTimeOffset?> FindUnconfirmedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default) =>
-        ReadAsync(all => Unconfirmed(all, K(companyId, key), payloadHash), ct);
+        ReadAsync(all => Unconfirmed(all, K(companyId, key), payloadHash) ?? NewerDoubt(all, K(companyId, key), payloadHash), ct);
 
     public Task<IReadOnlyList<LedgerClaim>> ClaimAsync(Guid companyId, IReadOnlyList<LedgerClaimRequest> records, CancellationToken ct = default) =>
         ChangeAsync<IReadOnlyList<LedgerClaim>>(all =>
@@ -43,7 +43,7 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
                 var key = K(companyId, r.Key);
                 if (!r.AllowAccepted && Accepted(all, key, r.PayloadHash) is { } accepted) return new LedgerClaim(LedgerClaimResult.AlreadyAccepted, accepted);
                 var earlier = Unconfirmed(all, key, r.PayloadHash);
-                if (earlier is not null && !r.AllowUnconfirmed) return new LedgerClaim(LedgerClaimResult.AlreadySentUnconfirmed, earlier);
+                if (!r.AllowUnconfirmed && (earlier ?? NewerDoubt(all, key, r.PayloadHash)) is { } doubt) return new LedgerClaim(LedgerClaimResult.AlreadySentUnconfirmed, doubt);
                 if (!all.TryGetValue(key, out var e)) all[key] = e = new Entry();
                 (e.Unconfirmed ??= [])[r.PayloadHash] = now;
                 return new LedgerClaim(earlier is null ? LedgerClaimResult.Claimed : LedgerClaimResult.ClaimedAgain, earlier);
@@ -112,7 +112,18 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
     }
 
     private static DateTimeOffset? Accepted(Dictionary<string, Entry> all, string key, string hash) =>
-        all.TryGetValue(key, out var e) && e.Hash == hash ? e.At : null;
+        all.TryGetValue(key, out var e) && e.Hash == hash && NewerDoubt(all, key, hash) is null ? e.At : null;
+
+    /// <summary>
+    /// When other data for the same diamond was sent after this data was accepted and never confirmed, returns the time:
+    /// the company may have either version. The next accepted upload settles it.
+    /// </summary>
+    private static DateTimeOffset? NewerDoubt(Dictionary<string, Entry> all, string key, string hash)
+    {
+        if (!all.TryGetValue(key, out var e) || e.Hash != hash || e.Unconfirmed is null) return null;
+        var later = e.Unconfirmed.Where(u => u.Key != hash && u.Value > e.At).Select(u => u.Value).ToList();
+        return later.Count > 0 ? later.Max() : null;
+    }
 
     private static DateTimeOffset? Unconfirmed(Dictionary<string, Entry> all, string key, string hash) =>
         all.TryGetValue(key, out var e) && e.Unconfirmed is not null && e.Unconfirmed.TryGetValue(hash, out var at) ? at : null;

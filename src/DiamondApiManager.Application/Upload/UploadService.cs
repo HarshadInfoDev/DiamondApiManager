@@ -22,7 +22,7 @@ namespace DiamondApiManager.Application.Upload;
 /// </list>
 /// </summary>
 public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHistoryStore history,
-    IUploadLedger ledger, IUploadSessionStore sessions)
+    IUploadLedger ledger, IUploadSessionStore sessions, ISecretMasker? masker = null)
 {
     /// <summary>Builds the records (mapping + validation + duplicate checks) without sending anything. Used for the JSON preview.</summary>
     public async Task<UploadSession> PrepareAsync(Company company, IReadOnlyList<Diamond> diamonds, UploadOptions options, CancellationToken ct = default)
@@ -93,7 +93,8 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
     {
         r.Status = UploadRecordStatus.Skipped;
         r.SkippedAsUnconfirmed = true;
-        r.Message = $"The same data was sent on {r.EarlierUnconfirmedAt:g}, but {company.Name} never confirmed it. Check with the company; allow sending again only if it did not arrive.";
+        // Either this data or a later change was sent, so it is not clear which version the company has.
+        r.Message = $"This diamond was sent on {r.EarlierUnconfirmedAt:g}, but {company.Name} never confirmed it. Check with the company; allow sending again only if they do not have this data.";
     }
 
     /// <summary>The exact request bodies that will be sent for the pending records (for preview).</summary>
@@ -332,7 +333,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         }
     }
 
-    private static void ApplyResponse(Company company, ApiEndpointConfig cfg, List<UploadRecord> batch, ApiResponse response)
+    private void ApplyResponse(Company company, ApiEndpointConfig cfg, List<UploadRecord> batch, ApiResponse response)
     {
         var now = DateTimeOffset.Now;
         var p = cfg.Payload;
@@ -362,11 +363,14 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         var statusOk = p.SuccessStatusCodes.Count > 0
             ? p.SuccessStatusCodes.Contains(response.StatusCode!.Value)
             : response.IsSuccessStatus;
-        var errorMessage = ExtractError(root, p.ErrorMessagePath) ?? response.ErrorMessage;
+        var errorMessage = ExtractError(root, p.ErrorMessagePath) ?? Mask(response.ErrorMessage);
         var code = response.StatusCode!.Value;
         // 4xx: the company refused the request, nothing stored. 5xx or an unfollowed redirect: it may have stored part of it.
         // 408: a gateway gave up waiting, the company may still have finished the work.
-        var unclear = code >= 500 || code is 408 or >= 300 and < 400;
+        // 2xx that is not one of the configured success codes (e.g. 202): certainly not a refusal.
+        var unclear = code >= 500 || code is 408 or >= 200 and < 400;
+        if (!statusOk && response.IsSuccessStatus)
+            errorMessage ??= $"{company.Name} answered HTTP {code}, which is not one of the success codes in API Configuration. Check with the company before resending.";
 
         // Per-record results (bulk APIs with partial success) take priority when present.
         if (!string.IsNullOrWhiteSpace(p.RecordResultsPath) && JsonPath.Get(root, p.RecordResultsPath) is JsonArray results)
@@ -394,10 +398,22 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                         : errorMessage ?? $"Rejected (HTTP {response.StatusCode}).";
                     continue;
                 }
-                var statusText = ValueConverter.ToText(JsonPath.Get(item, p.RecordStatusPath));
-                var ok = string.IsNullOrWhiteSpace(p.RecordSuccessValue)
-                    ? statusOk
-                    : string.Equals(statusText?.Trim(), p.RecordSuccessValue.Trim(), StringComparison.OrdinalIgnoreCase);
+                var statusText = JsonPath.Get(item, p.RecordStatusPath) is JsonValue status ? ValueConverter.ToText(status) : null;
+                var byStatus = !string.IsNullOrWhiteSpace(p.RecordSuccessValue);
+                // Without a status to compare, only an answer without an error means accepted. A missing status or a success
+                // code beside an error message is neither yes nor no: calling it a refusal would allow a second upload.
+                var recordError = ErrorText(item, p.RecordErrorPath);
+                if (byStatus ? string.IsNullOrWhiteSpace(statusText) : !statusOk || recordError is not null)
+                {
+                    r.Status = statusOk || unclear ? UploadRecordStatus.Unknown : UploadRecordStatus.Failed;
+                    r.Message = r.Status == UploadRecordStatus.Failed
+                        ? recordError ?? errorMessage ?? $"Rejected (HTTP {code})."
+                        : (byStatus ? $"{company.Name} reported this record without a status"
+                                    : $"{company.Name} reported this record without a clear confirmation")
+                          + (recordError is null ? "." : $": {recordError}.") + " Check with the company before resending.";
+                    continue;
+                }
+                var ok = !byStatus || string.Equals(statusText!.Trim(), p.RecordSuccessValue!.Trim(), StringComparison.OrdinalIgnoreCase);
                 r.Status = ok ? UploadRecordStatus.Success : UploadRecordStatus.Failed;
                 r.Message = ok ? "Accepted." : ExtractError(item, p.RecordErrorPath) ?? $"Rejected (status '{statusText}').";
                 if (ok) r.UploadedAt = now;
@@ -413,6 +429,12 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             if (hasFlag ? flag is null : !string.IsNullOrWhiteSpace(p.RecordResultsPath))
             {
                 MarkUnconfirmed(batch, $"{company.Name} answered HTTP {code} without the expected confirmation. Check with the company before resending.");
+                return;
+            }
+            // Without a flag the status code is the confirmation, unless the answer itself clearly says otherwise.
+            if (!hasFlag && (IsWebPage(response.Body) ? "a web page" : ErrorText(root, p.ErrorMessagePath) ?? ErrorText(root as JsonObject, "error") ?? ErrorText(root as JsonObject, "errors")) is { } problem)
+            {
+                MarkUnconfirmed(batch, $"{company.Name} answered HTTP {code}, but not with a confirmation: {problem}. Check with the company before resending.");
                 return;
             }
             var flagOk = !hasFlag || string.Equals(flag!.Trim(), (p.SuccessValue ?? "true").Trim(), StringComparison.OrdinalIgnoreCase);
@@ -432,12 +454,38 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         }
     }
 
-    private static string? ExtractError(JsonNode? node, string? path)
+    /// <summary>A page for people (sign-in, maintenance) instead of an API answer.</summary>
+    private static bool IsWebPage(string? body)
+    {
+        var text = (body ?? string.Empty).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        return text.StartsWith('<') && text.Contains("<html", StringComparison.OrdinalIgnoreCase)
+               || text.StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The text at the path when it really reports an error; null for "no error" values such as [], null, false, 0 and "".</summary>
+    private string? ErrorText(JsonNode? node, string? path)
+    {
+        if (node is null || string.IsNullOrWhiteSpace(path)) return null;
+        try { return HasContent(JsonPath.Get(node, path)) ? ExtractError(node, path) : null; }
+        catch (FormatException) { return null; }
+
+        static bool HasContent(JsonNode? value) => value switch
+        {
+            null => false,
+            JsonArray a => a.Any(HasContent),
+            JsonObject o => o.Any(x => HasContent(x.Value)),
+            _ => ValueConverter.ToText(value)?.Trim().ToLowerInvariant() is not (null or "" or "false" or "0" or "null" or "none")
+        };
+    }
+
+    private string? Mask(string? text) => masker is null ? text : masker.Mask(text);
+
+    private string? ExtractError(JsonNode? node, string? path)
     {
         if (node is null || string.IsNullOrWhiteSpace(path)) return null;
         try
         {
-            var text = ValueConverter.ToText(JsonPath.Get(node, path));
+            var text = Mask(ValueConverter.ToText(JsonPath.Get(node, path))); // before it is cut, so no part of a key is left
             return string.IsNullOrWhiteSpace(text) ? null : text.Length > 500 ? text[..500] : text;
         }
         catch (FormatException) { return null; }
