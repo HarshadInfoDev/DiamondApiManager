@@ -118,13 +118,6 @@ internal static class CompanyAnswer
         return words.Overlaps(RefusalWords) && !words.Overlaps(OpenWords) && !words.Overlaps(SuccessWords);
     }
 
-    /// <summary>A status that is known to be no refusal: still waiting, or a success under another name than configured.</summary>
-    public static bool IsWaitingOrSuccess(string? text)
-    {
-        var words = Words(text);
-        return words.Overlaps(OpenWords) || words.Overlaps(SuccessWords);
-    }
-
     /// <summary>"ValidationError", "VALIDATION_ERROR" and "validation error" all give validation, error.</summary>
     private static HashSet<string> Words(string? text)
     {

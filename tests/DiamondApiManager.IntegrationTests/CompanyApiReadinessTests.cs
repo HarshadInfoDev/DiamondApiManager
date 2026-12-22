@@ -491,6 +491,8 @@ public class CompanyApiReadinessTests
     [InlineData("\"partially failed\"")]
     [InlineData("\"on hold\"")]                                  // unknown word, no error
     [InlineData("\"X7\",\"message\":\"No error\"")]
+    [InlineData("\"X7\",\"message\":\"price missing\"")]
+    [InlineData("\"listed\",\"message\":\"Live on marketplace\"")]
     public async Task Status_that_is_neither_accepted_nor_refused_is_not_confirmed_and_not_sent_twice(string status)
     {
         using var server = new ScriptedServer(_ => Http(200, $$"""{"results":[{"stock_no":"T-1","status":{{status}}}]}"""));
@@ -513,7 +515,6 @@ public class CompanyApiReadinessTests
     [InlineData("422")]
     [InlineData("false", "true")]
     [InlineData("0", "1")]
-    [InlineData("\"X7\",\"message\":\"price missing\"")]
     public async Task Clear_refusal_of_one_diamond_is_rejected_and_can_be_sent_again(string status, string accepted = "accepted")
     {
         using var server = new ScriptedServer(_ => Http(200, $$"""{"results":[{"stock_no":"T-1","status":{{status}}}]}"""));
@@ -582,10 +583,12 @@ public class CompanyApiReadinessTests
         secrets.Set("a", "test");
         secrets.Set("b", "S100");
         secrets.Set("c", "p=w/1");
+        secrets.Set("d", "K9x27hQm41LzTb"); // long enough to be unique: also masked where it touches other letters
         string Masked(string text) => host.Get<ISecretMasker>().Mask(text)!;
         const string harmless = "The latest tests: S1001, XS100, contest, testé.";
         Assert.Equal(harmless, Masked(harmless));
         Assert.Equal("***, '***' (***) k=*** latest ***", Masked("test, 'S100' (test) k=S100 latest test"));
+        Assert.Equal("key*** invalid, 密钥***无效", Masked("keyK9x27hQm41LzTb invalid, 密钥K9x27hQm41LzTb无效"));
         // Directly after an escaped character it is still the whole value.
         Assert.Equal(@"k%3D***&x \n*** \u0022***\u0022", Masked(@"k%3Dtest&x \nS100 \u0022test\u0022"));
         Assert.Equal("*** and ***", Masked("p=w/1 and p%3Dw%2F1"));

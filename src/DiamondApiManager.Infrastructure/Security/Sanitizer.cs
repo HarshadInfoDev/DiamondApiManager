@@ -109,8 +109,11 @@ public static partial class Sanitizer
         return text;
     }
 
+    private const int LongEnoughToBeUnique = 12;
+
     /// <summary>
-    /// Replaces the value where it stands on its own, so the key "test" does not change "latest" and "S100" does not change "S1001".
+    /// Replaces a long value everywhere. A short one only where it stands on its own, so the key "test" does not change "latest"
+    /// and "S100" does not change "S1001".
     /// </summary>
     private static string ReplaceWhole(string text, string value)
     {
@@ -121,7 +124,7 @@ public static partial class Sanitizer
         while (at >= 0)
         {
             var end = at + value.Length;
-            var whole = (at == 0 || !char.IsLetterOrDigit(text[at - 1]) || EndsWithEscape(text.AsSpan(0, at)))
+            var whole = value.Length >= LongEnoughToBeUnique || (at == 0 || !char.IsLetterOrDigit(text[at - 1]) || EndsWithEscape(text.AsSpan(0, at)))
                         && (end == text.Length || !char.IsLetterOrDigit(text[end]));
             if (whole)
             {

@@ -469,11 +469,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 }
                 var ok = !byStatus || string.Equals(statusText!.Trim(), p.RecordSuccessValue!.Trim(), StringComparison.OrdinalIgnoreCase);
                 // Any other status is a refusal only when it clearly says so; "queued" or "stored" may already be a stored diamond.
-                if (!ok && (statusOk || unclear) && !CompanyAnswer.IsRefusedStatus(statusText, p.RecordSuccessValue!)
-                    && (recordError is null || CompanyAnswer.IsWaitingOrSuccess(statusText)))
+                if (!ok && (statusOk || unclear) && !CompanyAnswer.IsRefusedStatus(statusText, p.RecordSuccessValue!))
                 {
                     r.Status = UploadRecordStatus.Unknown;
-                    r.Message = $"{company.Name} reported the status '{Mask(statusText)}' for this record, which is neither accepted nor refused. Check with the company before resending.";
+                    r.Message = $"{company.Name} reported the status '{Mask(statusText)}' for this record, which is neither accepted nor refused{(recordError is null ? "" : $": {recordError}")}. Check with the company before resending.";
                     continue;
                 }
                 r.Status = ok ? UploadRecordStatus.Success : UploadRecordStatus.Failed;
