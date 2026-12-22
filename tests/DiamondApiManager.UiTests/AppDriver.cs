@@ -124,6 +124,9 @@ public sealed class AppDriver : IDisposable
 
     public static string CopySeed(string name)
     {
+        // Tests upload the same stock numbers, which Company B refuses as duplicates, so each starts with an empty mock server.
+        using (var http = new HttpClient())
+            http.PostAsync("http://127.0.0.1:5080/_mock/reset", null).GetAwaiter().GetResult().EnsureSuccessStatusCode();
         var seed = Environment.GetEnvironmentVariable("DAM_SEED_DIR") ?? throw new InvalidOperationException("DAM_SEED_DIR not set");
         var target = Path.Combine(Path.GetTempPath(), "dam-ui", name + "-" + Guid.NewGuid().ToString("N")[..6], "Data");
         foreach (var dir in Directory.GetDirectories(seed, "*", SearchOption.AllDirectories))

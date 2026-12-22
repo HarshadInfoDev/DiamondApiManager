@@ -52,8 +52,6 @@ public class SafetyUiTests
     public async Task Lost_answer_is_shown_as_not_confirmed_and_never_sent_again_silently()
     {
         if (!Configured) return;
-        using (var http = new HttpClient()) // other tests upload the same stock numbers, which Company B refuses as duplicates
-            (await http.PostAsync("http://127.0.0.1:5080/_mock/reset", null)).EnsureSuccessStatusCode();
         var data = AppDriver.CopySeed("lost-answer");
         var exports = Path.Combine(Path.GetDirectoryName(data)!, "Exports");
 
