@@ -4,7 +4,7 @@ This version makes uploads safer. We recommend it to everyone who uploads diamon
 It runs on Windows 10/11 (64-bit) and needs no .NET installation.
 
 ## Two things that work differently
-1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup.
+1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup made with 1.0.0.
 2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* although the company's answer did not say so. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
 
 ## What is better
