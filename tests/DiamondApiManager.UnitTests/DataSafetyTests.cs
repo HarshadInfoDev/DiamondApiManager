@@ -238,7 +238,7 @@ public class UnconfirmedUploadTests
 public class LockedFileTests
 {
     [Fact]
-    public async Task Locked_file_is_reported_and_never_replaced_by_the_older_backup()
+    public void Locked_file_is_reported_and_never_replaced_by_the_older_backup()
     {
         using var tmp = new TempDir();
         var file = tmp.File("data.json");
@@ -254,9 +254,11 @@ public class LockedFileTests
         Assert.Empty(Directory.GetFiles(tmp.Path, "*.corrupt-*"));
 
         var brief = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-        var release = Task.Run(async () => { await Task.Delay(250); brief.Dispose(); });
+        // Its own thread: the shared pool can be busy with other tests for longer than the reader waits.
+        var release = new Thread(() => { Thread.Sleep(250); brief.Dispose(); });
+        release.Start();
         Assert.Equal(["new"], AtomicFile.ReadJson<string[]>(file, out _)!); // waits for a short lock
-        await release;
+        release.Join();
     }
 
     [Fact]
