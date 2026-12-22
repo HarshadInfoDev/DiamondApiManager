@@ -1,0 +1,27 @@
+api-download: ComboBox '' Endpoint_AuthType hidden: right, {X=307,Y=-1264,Width=320,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+api-download: Button 'Remove' hidden: left+right+top+bottom, {X=665,Y=-1147,Width=58,Height=20} in window {X=0,Y=0,Width=1000,Height=640}
+api-upload: ComboBox '' Endpoint_AuthType hidden: right, {X=307,Y=-1423,Width=320,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=665,Y=-1305,Width=58,Height=19} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Only rows with problems' hidden: bottom, {X=530,Y=587,Width=163,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Export Excel' Download_ExportExcel hidden: left+right+top+bottom, {X=288,Y=632,Width=102,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Export CSV' Download_ExportCsv hidden: left+right+top+bottom, {X=396,Y=632,Width=96,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Upload these to a company…' hidden: left+right+top+bottom, {X=498,Y=632,Width=201,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: ComboBox '' hidden: left+right+top+bottom, {X=396,Y=684,Width=80,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button '‹ Previous' hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Next ›' Download_NextPage hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Apply markup' Margin_Apply hidden: left+right+top+bottom, {X=813,Y=240,Width=113,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' Margin_Percent hidden: left+right, {X=677,Y=240,Width=128,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Only the rows I selected' hidden: left+right+top+bottom, {X=677,Y=287,Width=249,Height=17} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Also replace individual markups' hidden: left+right+top+bottom, {X=677,Y=308,Width=249,Height=16} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Calculate markup' hidden: left+right+top+bottom, {X=793,Y=356,Width=133,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' hidden: left+right, {X=677,Y=356,Width=108,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Apply amount' hidden: left+right+top+bottom, {X=812,Y=423,Width=114,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' hidden: left+right, {X=677,Y=423,Width=127,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Use company default' hidden: left+right+top+bottom, {X=677,Y=474,Width=155,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Reset to original prices' Margin_Reset hidden: left+right+top+bottom, {X=677,Y=516,Width=165,Height=33} in window {X=0,Y=0,Width=1000,Height=640}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+mapping-download: only 0 rows of the table are visible (2 rows, table {X=288,Y=273,Width=672,Height=78})
+reports: Button 'Open exports folder' hidden: left+right, {X=827,Y=141,Width=149,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right+top+bottom, {X=984,Y=141,Width=118,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+reports: text 'STOP-01' cannot be seen (1 found)
+reports: text 'Accepted.' cannot be seen (5 found)

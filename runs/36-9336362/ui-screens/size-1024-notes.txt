@@ -1,0 +1,12 @@
+api-download: Button 'Remove' hidden: left+right+top+bottom, {X=677,Y=-1002,Width=58,Height=20} in window {X=0,Y=0,Width=1024,Height=768}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=677,Y=-1162,Width=58,Height=20} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Apply markup' Margin_Apply hidden: bottom, {X=837,Y=266,Width=113,Height=40} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Calculate markup' hidden: bottom, {X=817,Y=382,Width=133,Height=39} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Apply amount' hidden: top, {X=836,Y=449,Width=114,Height=40} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Use company default' hidden: bottom, {X=701,Y=501,Width=155,Height=33} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Reset to original prices' Margin_Reset hidden: top, {X=701,Y=542,Width=165,Height=33} in window {X=0,Y=0,Width=1024,Height=768}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+reports: Button 'Open exports folder' hidden: left+right, {X=827,Y=141,Width=149,Height=34} in window {X=0,Y=0,Width=1024,Height=768}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right+top+bottom, {X=984,Y=141,Width=118,Height=34} in window {X=0,Y=0,Width=1024,Height=768}
+reports: text 'STOP-01' cannot be seen (1 found)
+reports: text 'Accepted.' cannot be seen (5 found)

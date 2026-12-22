@@ -1,0 +1,32 @@
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+at start: window dpi 168 (175%), system dpi 96, Maximized, window {X=-12,Y=-12,Width=1944,Height=1020} = 1110x582 units, work area {X=0,Y=0,Width=1920,Height=996}
+smallest: window dpi 168 (175%), system dpi 96, Normal, window {X=44,Y=44,Width=1750,Height=996} = 1000x569 units, work area {X=0,Y=0,Width=1920,Height=996}
+
+27 problems
+api-download: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-1151,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-download: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-2225,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only rows with problems' hidden: bottom, {X=914,Y=895,Width=284,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export Excel' Download_ExportExcel hidden: bottom, {X=1578,Y=895,Width=178,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export CSV' Download_ExportCsv hidden: left+right+top+bottom, {X=490,Y=975,Width=168,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Upload these to a company…' hidden: left+right+top+bottom, {X=668,Y=975,Width=353,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: ComboBox '' hidden: left+right+top+bottom, {X=877,Y=1064,Width=140,Height=53} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button '‹ Previous' hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Next ›' Download_NextPage hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply markup' Margin_Apply hidden: left+right+top+bottom, {X=1606,Y=288,Width=198,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' Margin_Percent hidden: left+right, {X=1369,Y=288,Width=223,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only the rows I selected' hidden: left+right+top+bottom, {X=1369,Y=371,Width=435,Height=28} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Also replace individual markups' hidden: left+right+top+bottom, {X=1369,Y=406,Width=435,Height=29} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Calculate markup' hidden: left+right+top+bottom, {X=1572,Y=491,Width=232,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=491,Width=189,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply amount' hidden: left+right+top+bottom, {X=1605,Y=608,Width=199,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=608,Width=222,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Use company default' hidden: left+right+top+bottom, {X=1369,Y=698,Width=270,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Reset to original prices' Margin_Reset hidden: left+right+top+bottom, {X=1369,Y=770,Width=288,Height=59} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+mapping-download: Edit '' Mapping_Sample hidden: left+right, {X=516,Y=942,Width=647,Height=205} in window {X=-12,Y=-12,Width=1944,Height=1020}
+mapping-download: only 0 rows of the table are visible (2 rows, table {X=490,Y=469,Width=1374,Height=137})
+reports: Button 'Open exports folder' hidden: left+right, {X=1433,Y=233,Width=261,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right, {X=1708,Y=233,Width=206,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+reports: text 'Accepted.' cannot be seen (5 found)

@@ -1,0 +1,76 @@
+integration.trx: total=30 passed=30 failed=0 outcome=Completed
+ui.trx: total=19 passed=14 failed=5 outcome=Failed
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_at_this_window_size(width: 1024, height: 768, theme: "Light") - api-download: Button 'Remove' hidden: left+right+top+bottom, {X=677,Y=-1002,Width=58,Height=20} in window {X=0,Y=0,Width=1024,Height=768}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=677,Y=-1162,Width=58,Height=20} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Apply markup' Margin_Apply hidden: bottom, {X=837,Y=266,Width=113,Height=40} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Calculate markup' hidden: bottom, {X=817,Y=382,Width=133,Height=39} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Apply amount' hidden: top, {X=836,Y=449,Width=114,Height=40} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Use company default' hidden: bottom, {X=701,Y=501,Width=155,Height=33} in window {X=0,Y=0,Width=1024,Height=768}
+download: Button 'Reset to original prices' Margin_Reset hidden: top, {X=701,Y=542,Width=165,Height=33} in window {X=0,Y=0,Width=1024,Height=768}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+reports: Button 'Open exports folder' hidden: left+right, {X=827,Y=141,Width=149,Height=34} in window {X=0,Y=0,Width=1024,Height=768}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right+top+bottom, {X=984,Y=141,Width=118,Height=34} in window {X=0,Y=0,Width=1024,Height=768}
+reports: text 'STOP-01' cannot be seen (1 found)
+reports: text 'Accepted.' cannot be seen (5 found)
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 175) - api-download: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-1151,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-download: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=1249,Y=-2225,Width=101,Height=35} in window {X=-12,Y=-12,Width=1944,Height=1020}
+api-upload: Button '3. Test upload (test mode only)' Api_TestPost hidden: bottom, {X=1320,Y=874,Width=511,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only rows with problems' hidden: bottom, {X=914,Y=895,Width=284,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export Excel' Download_ExportExcel hidden: bottom, {X=1578,Y=895,Width=178,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Export CSV' Download_ExportCsv hidden: left+right+top+bottom, {X=490,Y=975,Width=168,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Upload these to a company…' hidden: left+right+top+bottom, {X=668,Y=975,Width=353,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: ComboBox '' hidden: left+right+top+bottom, {X=877,Y=1064,Width=140,Height=53} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button '‹ Previous' hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Next ›' Download_NextPage hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply markup' Margin_Apply hidden: left+right+top+bottom, {X=1606,Y=288,Width=198,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' Margin_Percent hidden: left+right, {X=1369,Y=288,Width=223,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Only the rows I selected' hidden: left+right+top+bottom, {X=1369,Y=371,Width=435,Height=28} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: CheckBox 'Also replace individual markups' hidden: left+right+top+bottom, {X=1369,Y=406,Width=435,Height=29} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Calculate markup' hidden: left+right+top+bottom, {X=1572,Y=491,Width=232,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=491,Width=189,Height=68} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Apply amount' hidden: left+right+top+bottom, {X=1605,Y=608,Width=199,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Edit '' hidden: left+right, {X=1369,Y=608,Width=222,Height=69} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Use company default' hidden: left+right+top+bottom, {X=1369,Y=698,Width=270,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: Button 'Reset to original prices' Margin_Reset hidden: left+right+top+bottom, {X=1369,Y=770,Width=288,Height=59} in window {X=-12,Y=-12,Width=1944,Height=1020}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+mapping-download: Edit '' Mapping_Sample hidden: left+right, {X=516,Y=942,Width=647,Height=205} in window {X=-12,Y=-12,Width=1944,Height=1020}
+mapping-download: only 0 rows of the table are visible (2 rows, table {X=490,Y=469,Width=1374,Height=137})
+reports: Button 'Open exports folder' hidden: left+right, {X=1433,Y=233,Width=261,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right, {X=1708,Y=233,Width=206,Height=58} in window {X=-12,Y=-12,Width=1944,Height=1020}
+reports: text 'Accepted.' cannot be seen (5 found)
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_with_display_scaling(percent: 150) - api-download: Button 'Remove' hidden: right, {X=1208,Y=-492,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+api-upload: Button 'Remove' hidden: right, {X=1208,Y=-884,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+download: only 0 rows of the table are visible (3 rows, table {X=420,Y=817,Width=981,Height=93})
+mapping-download: only 1 rows of the table are visible (3 rows, table {X=420,Y=343,Width=1452,Height=142})
+reports: Button 'Open exports folder' hidden: left, {X=1431,Y=199,Width=224,Height=50} in window {X=-11,Y=-11,Width=1942,Height=1030}
+reports: text 'Accepted.' cannot be seen (5 found)
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_at_this_window_size(width: 1000, height: 640, theme: "Light") - api-download: ComboBox '' Endpoint_AuthType hidden: right, {X=307,Y=-1264,Width=320,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+api-download: Button 'Remove' hidden: left+right+top+bottom, {X=665,Y=-1147,Width=58,Height=20} in window {X=0,Y=0,Width=1000,Height=640}
+api-upload: ComboBox '' Endpoint_AuthType hidden: right, {X=307,Y=-1423,Width=320,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+api-upload: Button 'Remove' hidden: left+right+top+bottom, {X=665,Y=-1305,Width=58,Height=19} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Only rows with problems' hidden: bottom, {X=530,Y=587,Width=163,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Export Excel' Download_ExportExcel hidden: left+right+top+bottom, {X=288,Y=632,Width=102,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Export CSV' Download_ExportCsv hidden: left+right+top+bottom, {X=396,Y=632,Width=96,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Upload these to a company…' hidden: left+right+top+bottom, {X=498,Y=632,Width=201,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: ComboBox '' hidden: left+right+top+bottom, {X=396,Y=684,Width=80,Height=30} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button '‹ Previous' hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Next ›' Download_NextPage hidden: no room, {X=0,Y=0,Width=0,Height=0} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Apply markup' Margin_Apply hidden: left+right+top+bottom, {X=813,Y=240,Width=113,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' Margin_Percent hidden: left+right, {X=677,Y=240,Width=128,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Only the rows I selected' hidden: left+right+top+bottom, {X=677,Y=287,Width=249,Height=17} in window {X=0,Y=0,Width=1000,Height=640}
+download: CheckBox 'Also replace individual markups' hidden: left+right+top+bottom, {X=677,Y=308,Width=249,Height=16} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Calculate markup' hidden: left+right+top+bottom, {X=793,Y=356,Width=133,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' hidden: left+right, {X=677,Y=356,Width=108,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Apply amount' hidden: left+right+top+bottom, {X=812,Y=423,Width=114,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Edit '' hidden: left+right, {X=677,Y=423,Width=127,Height=39} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Use company default' hidden: left+right+top+bottom, {X=677,Y=474,Width=155,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+download: Button 'Reset to original prices' Margin_Reset hidden: left+right+top+bottom, {X=677,Y=516,Width=165,Height=33} in window {X=0,Y=0,Width=1000,Height=640}
+download: only 0 rows of the table are visible (1 rows, table {X=0,Y=0,Width=0,Height=0})
+mapping-download: only 0 rows of the table are visible (2 rows, table {X=288,Y=273,Width=672,Height=78})
+reports: Button 'Open exports folder' hidden: left+right, {X=827,Y=141,Width=149,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+reports: Button 'Export to Excel' Reports_Export hidden: left+right+top+bottom, {X=984,Y=141,Width=118,Height=34} in window {X=0,Y=0,Width=1000,Height=640}
+reports: text 'STOP-01' cannot be seen (1 found)
+reports: text 'Accepted.' cannot be seen (5 found)
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Changing_the_scale_while_the_application_is_open - 175%: the window does not fit on the screen: window dpi 168 (175%), system dpi 96, Normal, window {X=1,Y=1,Width=1918,Height=1120} = 1096x640 units, work area {X=0,Y=0,Width=1920,Height=996}
+unit.trx: total=188 passed=188 failed=0 outcome=Completed

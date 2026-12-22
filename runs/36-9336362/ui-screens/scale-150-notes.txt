@@ -1,0 +1,11 @@
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+at start: window dpi 144 (150%), system dpi 96, Maximized, window {X=-11,Y=-11,Width=1942,Height=1030} = 1294x686 units, work area {X=0,Y=0,Width=1920,Height=1008}
+smallest: window dpi 144 (150%), system dpi 96, Normal, window {X=190,Y=190,Width=1500,Height=960} = 1000x640 units, work area {X=0,Y=0,Width=1920,Height=1008}
+
+6 problems
+api-download: Button 'Remove' hidden: right, {X=1208,Y=-492,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+api-upload: Button 'Remove' hidden: right, {X=1208,Y=-884,Width=87,Height=30} in window {X=-11,Y=-11,Width=1942,Height=1030}
+download: only 0 rows of the table are visible (3 rows, table {X=420,Y=817,Width=981,Height=93})
+mapping-download: only 1 rows of the table are visible (3 rows, table {X=420,Y=343,Width=1452,Height=142})
+reports: Button 'Open exports folder' hidden: left, {X=1431,Y=199,Width=224,Height=50} in window {X=-11,Y=-11,Width=1942,Height=1030}
+reports: text 'Accepted.' cannot be seen (5 found)
