@@ -75,7 +75,30 @@ public static class UrlBuilder
     public static string Resolve(string baseUrl, string maybeRelative)
     {
         if (Uri.TryCreate(maybeRelative, UriKind.Absolute, out var abs) && (abs.Scheme == "http" || abs.Scheme == "https"))
-            return abs.ToString();
-        return new Uri(new Uri(baseUrl), maybeRelative).ToString();
+            return abs.AbsoluteUri;
+        return new Uri(new Uri(baseUrl), maybeRelative).AbsoluteUri;
     }
+
+    /// <summary>
+    /// Resolves a "next page" link. Returns false when it leads to another server, because the request carries credentials.
+    /// An http link to the same host as an https endpoint (common behind proxies) is upgraded to https.
+    /// </summary>
+    public static bool TryResolveSameServer(string baseUrl, string link, out string url)
+    {
+        url = Resolve(baseUrl, link);
+        var from = new Uri(baseUrl);
+        var to = new Uri(url);
+        if (from.Scheme == "https" && to.Scheme == "http" && to.IsDefaultPort && from.IsDefaultPort)
+        {
+            url = "https" + url[4..];
+            to = new Uri(url);
+        }
+        return IsSameServer(from, to);
+    }
+
+    /// <summary>Same host and port; moving from http to https on the default ports also counts.</summary>
+    public static bool IsSameServer(Uri from, Uri to) =>
+        string.Equals(from.Host, to.Host, StringComparison.OrdinalIgnoreCase) &&
+        ((from.Scheme == to.Scheme && from.Port == to.Port)
+         || (from.Scheme == "http" && to.Scheme == "https" && from.IsDefaultPort && to.IsDefaultPort));
 }

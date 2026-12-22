@@ -160,6 +160,11 @@ public sealed class ApiEndpointConfig
     public List<KeyValueItem> Headers { get; set; } = [];
     public List<KeyValueItem> QueryParameters { get; set; } = [];
     public int TimeoutSeconds { get; set; } = 60;
+    /// <summary>
+    /// Servers (e.g. "http://192.168.1.20:8080") the user allowed to receive credentials without encryption.
+    /// Bound to the address, so changing the URL asks again.
+    /// </summary>
+    public List<string> InsecureHttpAllowedFor { get; set; } = [];
 
     // ---- GET specific ----
     public PaginationSettings Pagination { get; set; } = new();

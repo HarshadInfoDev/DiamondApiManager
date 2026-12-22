@@ -6,11 +6,12 @@ using DiamondApiManager.Application.Testing;
 using DiamondApiManager.Desktop.Services;
 using DiamondApiManager.Domain.Companies;
 using DiamondApiManager.Domain.Diamonds;
+using DiamondApiManager.Infrastructure.Http;
 
 namespace DiamondApiManager.Desktop.ViewModels;
 
 public sealed partial class ApiConfigViewModel(
-    ICompanyRepository repo, ISecretStore secrets, ConnectionTestService tests, AppState state) : PageViewModel
+    ICompanyRepository repo, ISecretStore secrets, ConnectionTestService tests, IDialogService dialogs, AppState state) : PageViewModel
 {
     public override string Title => "API Configuration";
     public override string Subtitle => "How this application talks to each company's download (GET) and upload (POST) API";
@@ -64,6 +65,8 @@ public sealed partial class ApiConfigViewModel(
             return false;
         }
 
+        if (!ConfirmInsecureHttp()) return false;
+
         var company = await repo.GetAsync(SelectedCompany.Id) ?? SelectedCompany;
         // Preserve mappings edited on the Field Mapping page since this editor was opened.
         var getMapping = company.GetApi?.Mapping;
@@ -94,6 +97,24 @@ public sealed partial class ApiConfigViewModel(
             SelectedCompany = reloaded;
         }
         ShowBanner($"API configuration for '{company.Name}' saved. Credentials are stored encrypted for your Windows account.", BannerKind.Success);
+        return true;
+    }
+
+    /// <summary>Asks once per server before credentials may be sent over http://.</summary>
+    private bool ConfirmInsecureHttp()
+    {
+        var open = new[] { Get, Post }.OfType<EndpointEditor>().Where(e => e.Enabled)
+            .Select(e => (e.Config, Servers: InsecureHttp.UnconfirmedServers(e.Config))).Where(x => x.Servers.Count > 0).ToList();
+        if (open.Count == 0) return true;
+        if (!dialogs.Confirm("Connection is not encrypted",
+                $"{string.Join(", ", open.SelectMany(x => x.Servers).Distinct())} uses http:// instead of https://.\n\n" +
+                "Your credentials and diamond data would travel unencrypted and could be read by others on the way. " +
+                "Ask the company for an https:// address.\n\nSend credentials to this server anyway?", dangerous: true))
+        {
+            ShowBanner("Not saved. Enter an https:// address, or save again and allow the unencrypted connection.", BannerKind.Warning);
+            return false;
+        }
+        foreach (var (config, servers) in open) config.InsecureHttpAllowedFor.AddRange(servers);
         return true;
     }
 

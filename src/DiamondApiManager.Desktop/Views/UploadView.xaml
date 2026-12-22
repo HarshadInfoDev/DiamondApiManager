@@ -182,7 +182,7 @@
                         <StackPanel><TextBlock Text="WITH PROBLEMS (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding InvalidCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_InvalidCount"/></StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Padding="14,10">
-                        <StackPanel><TextBlock Text="ALREADY UPLOADED (SKIPPED)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding SkippedCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel>
+                        <StackPanel><TextBlock Text="ALREADY SENT (SKIPPED)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding SkippedCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel>
                     </Border>
                 </UniformGrid>
                 <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ReviewGrid">
@@ -203,7 +203,7 @@
                             <TextBlock Text="Test upload (company test mode – creates no live inventory)" TextWrapping="Wrap"/>
                         </CheckBox>
                         <CheckBox IsChecked="{Binding AllowResend}">
-                            <TextBlock Text="Send again even if identical data was already uploaded" TextWrapping="Wrap"/>
+                            <TextBlock Text="Send again even if identical data was already uploaded or is not confirmed" TextWrapping="Wrap"/>
                         </CheckBox>
                         <TextBlock Text="JSON that will be sent (first request)" Style="{StaticResource Text.Label}"/>
                     </StackPanel>

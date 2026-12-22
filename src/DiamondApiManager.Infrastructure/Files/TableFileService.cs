@@ -161,8 +161,8 @@ public sealed class TableFileService : ITableFileService
     private static TabularData ReadCsv(string path, CancellationToken ct)
     {
         string text;
-        using (var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
-            text = reader.ReadToEnd();
+        try { text = ReadText(path, new UTF8Encoding(false, throwOnInvalidBytes: true)); }
+        catch (DecoderFallbackException) { text = ReadText(path, CodePagesEncodingProvider.Instance.GetEncoding(1252)!); } // Excel's plain "CSV" format
         var delimiter = DetectDelimiter(text);
         var records = ParseCsv(text, delimiter, ct);
         var table = new TabularData { Name = Path.GetFileNameWithoutExtension(path) };
@@ -178,6 +178,12 @@ public sealed class TableFileService : ITableFileService
             table.Rows.Add(row);
         }
         return table;
+    }
+
+    private static string ReadText(string path, Encoding encoding)
+    {
+        using var reader = new StreamReader(path, encoding, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
     }
 
     internal static char DetectDelimiter(string text)
@@ -245,7 +251,7 @@ public sealed class TableFileService : ITableFileService
     {
         if (string.IsNullOrEmpty(v)) return string.Empty;
         // Neutralise spreadsheet formula injection for text that starts with a formula character.
-        if (v[0] is '=' or '+' or '@' && !decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) v = "'" + v;
+        if (v[0] is '=' or '+' or '@' or '-' or '\t' && v.Trim('-').Length > 0 && !decimal.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) v = "'" + v;
         return v.IndexOfAny([',', '"', '\n', '\r', ';']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
     }
 

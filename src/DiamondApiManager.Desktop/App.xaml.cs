@@ -37,9 +37,19 @@ public partial class App
 
         var sc = new ServiceCollection();
         sc.AddDiamondLogging(paths);
-        sc.AddDiamondApiManager(paths);
-        sc.AddDesktop();
-        _services = sc.BuildServiceProvider();
+        try
+        {
+            sc.AddDiamondApiManager(paths);
+            sc.AddDesktop();
+            _services = sc.BuildServiceProvider();
+            _ = _services.GetRequiredService<ISettingsStore>().Current; // reports a locked settings file instead of replacing it
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"The application data could not be opened.\n\n{ex.Message}", "Diamond API Manager", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(2);
+            return;
+        }
         _logger = _services.GetRequiredService<ILogger<App>>();
         _logger.LogInformation("Diamond API Manager {Version} starting. Data folder: {Data}", AppInfo.Version, paths.DataRoot);
 

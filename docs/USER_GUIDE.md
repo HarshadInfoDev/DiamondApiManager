@@ -114,10 +114,10 @@ On the Download page click **Export Excel** or **Export CSV**. The file contains
 4. **Check & upload**:
    - **Ready to send**: these records are fine.
    - **With problems (not sent)**: the table shows each record's problem (missing value, wrong number, duplicate stock number…). Click **Save problem report** for an Excel list.
-   - **Already uploaded (skipped)**: identical data was already accepted by this company before. Tick *Send again even if identical…* only if you really want to resend it.
+   - **Already sent (skipped)**: identical data was already accepted by this company before, or it was sent before and the company never confirmed it (see the Message column). Ask the company about unconfirmed records. Tick *Send again even if identical…* only if you really want to resend them.
    - The right side shows the **exact JSON** that will be sent.
    - Tick **Test upload** to use the company's test mode (if it has one).
-5. Click **Upload now…** and confirm. A progress bar shows the batches being sent. **Stop** cancels the records not yet sent.
+5. Click **Upload now…** and confirm. A progress bar shows the batches being sent. **Stop** cancels the records not yet sent; the request that was on its way is shown as *Not confirmed*.
 6. **Results**: every record shows *Uploaded*, *Rejected* (with the company's reason), *Not confirmed* or *Not sent*.
    - **Export result report (Excel)** saves the full report.
    - **Retry safely retryable** resends only records that cannot create duplicates: ones the company clearly rejected (fix the data in your file first), or ones protected by the company's idempotency keys.

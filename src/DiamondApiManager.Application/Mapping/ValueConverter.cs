@@ -37,7 +37,7 @@ public static partial class ValueConverter
     }
 
     /// <summary>
-    /// Parses numbers such as "1050", "1,050.25", "1.050,25", "$ 4,150.00", "1.01 ct", "61.8%".
+    /// Parses numbers such as "1050", "1,050.25", "1.050,25", "1,05,000" (Indian grouping), "$ 4,150.00", ".90 ct", "61.8%".
     /// Returns false for anything that is not clearly a number.
     /// </summary>
     public static bool TryParseDecimal(string? text, out decimal value)
@@ -54,6 +54,7 @@ public static partial class ValueConverter
         var before = s[..m.Index];
         var after = s[(m.Index + m.Length)..];
         if (before.Any(char.IsDigit) || after.Any(char.IsDigit)) return false;
+        if (before.TrimStart().StartsWith('-')) return false; // "-$500" must not become +500
         var core = m.Value.Replace(" ", "").Replace(" ", "").Replace("'", "");
 
         var lastDot = core.LastIndexOf('.');
@@ -71,7 +72,7 @@ public static partial class ValueConverter
         }
         else
         {
-            normalized = core;
+            normalized = ThousandsDot().IsMatch(core) ? core.Replace(".", "") : core;
         }
         return decimal.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out value);
@@ -105,9 +106,15 @@ public static partial class ValueConverter
         return sb.Length == 0 ? null : sb.ToString();
     }
 
-    [GeneratedRegex(@"[-+]?\d[\d\s ',.]*")]
+    // A leading decimal point counts (".90 ct"), but not the dot of an abbreviation ("Rs.4150").
+    [GeneratedRegex(@"[-+]?(?:\d|(?<![A-Za-z])[.,]\d)[\d\s ',.]*")]
     private static partial Regex NumberCore();
 
-    [GeneratedRegex(@"^[-+]?\d{1,3}(,\d{3})+$")]
+    // Western (1,250,000) and Indian (12,50,000) grouping: the last group always has three digits. "0,900" is a decimal comma.
+    [GeneratedRegex(@"^[-+]?[1-9]\d{0,2}(,\d{2,3})*,\d{3}$")]
     private static partial Regex ThousandsComma();
+
+    // Two or more groups, so "1.050" stays a decimal number.
+    [GeneratedRegex(@"^[-+]?[1-9]\d{0,2}(\.\d{3}){2,}$")]
+    private static partial Regex ThousandsDot();
 }

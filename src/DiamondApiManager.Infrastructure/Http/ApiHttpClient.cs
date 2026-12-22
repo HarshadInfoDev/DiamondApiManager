@@ -60,6 +60,14 @@ public sealed class ApiHttpClient : IApiClient
             return bad;
         }
 
+        request.NotProcessed = true;
+        if (InsecureHttp.Problem(config, request.Url) is { } insecure)
+        {
+            var blocked = ApiResponse.Fail(ApiErrorKind.Configuration, insecure);
+            await RecordAsync(context, config, request, null, blocked, provider, authCtx).ConfigureAwait(false);
+            return blocked;
+        }
+
         ApiResponse response = ApiResponse.Fail(ApiErrorKind.Network, "Not sent.");
         HttpRequestMessage? lastMessage = null;
         var attempts = 0;
@@ -81,7 +89,9 @@ public sealed class ApiHttpClient : IApiClient
                 break;
             }
 
+            request.NotProcessed = false;
             response = await SendOnceAsync(lastMessage, config, ct).ConfigureAwait(false);
+            request.NotProcessed = response.StatusCode is 401 or 429;
             response = Copy(response, sw.Elapsed, attempts);
 
             // 401: if a cached OAuth token expired early, refresh once. The request was not processed, so resending is safe.
@@ -119,6 +129,7 @@ public sealed class ApiHttpClient : IApiClient
     public async Task<(bool Success, string Message)> TestAuthenticationAsync(ApiCallContext context, ApiEndpointConfig config, CancellationToken ct)
     {
         var authCtx = new AuthContext(context.Company.Id, context.Direction, config.Auth, _secrets.Get);
+        if (InsecureHttp.Problem(config, config.EndpointUrl) is { } insecure) return (false, insecure);
         try
         {
             var message = await _auth.For(config.Auth.Type).VerifyAsync(authCtx, ct).ConfigureAwait(false);
@@ -165,14 +176,14 @@ public sealed class ApiHttpClient : IApiClient
         {
             using var response = await _factory.CreateClient(ClientName)
                 .SendAsync(message, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var body = Decode(response.Content.Headers.ContentType?.CharSet, await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false));
             var code = (int)response.StatusCode;
             return new ApiResponse
             {
                 StatusCode = code,
                 Body = body,
                 ErrorKind = response.IsSuccessStatusCode ? ApiErrorKind.None : ApiErrorKind.HttpError,
-                ErrorMessage = response.IsSuccessStatusCode ? null : $"{code} {response.ReasonPhrase}",
+                ErrorMessage = response.IsSuccessStatusCode ? null : RedirectMessage(response) ?? $"{code} {response.ReasonPhrase}",
                 RetryAfter = response.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
             };
         }
@@ -184,6 +195,28 @@ public sealed class ApiHttpClient : IApiClient
         {
             return ApiResponse.Fail(ApiErrorKind.Network, Friendly(ex));
         }
+    }
+
+    /// <summary>Reads the body as text. An unknown charset (e.g. "utf8") falls back to UTF-8 instead of failing the call.</summary>
+    private static string Decode(string? charset, byte[] body)
+    {
+        var encoding = Encoding.UTF8;
+        if (!string.IsNullOrWhiteSpace(charset))
+        {
+            var name = charset.Trim().Trim('"');
+            try { encoding = CodePagesEncodingProvider.Instance.GetEncoding(name) ?? Encoding.GetEncoding(name); }
+            catch (ArgumentException) { /* unknown name: UTF-8 */ }
+        }
+        using var reader = new StreamReader(new MemoryStream(body), encoding, detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
+    }
+
+    private static string? RedirectMessage(HttpResponseMessage response)
+    {
+        if ((int)response.StatusCode is < 300 or >= 400 || response.Headers.Location is not { } location) return null;
+        var target = response.RequestMessage?.RequestUri is { } from ? new Uri(from, location) : location;
+        var address = target.IsAbsoluteUri ? target.GetLeftPart(UriPartial.Path) : target.OriginalString.Split('?')[0];
+        return $"The address has moved to {address}. Enter the new address in API Configuration.";
     }
 
     private static string Friendly(HttpRequestException ex) => ex.InnerException switch
