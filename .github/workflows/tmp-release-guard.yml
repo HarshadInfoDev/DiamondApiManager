@@ -1,0 +1,45 @@
+name: Temporary check of the release step (read only)
+on:
+  pull_request:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Runs the real step texts from ci.yml. The only writing command, "gh release create", is replaced by text output.
+          $lines = Get-Content .github/workflows/ci.yml
+          function StepBody($name) {
+            $i = [array]::FindIndex($lines, [Predicate[string]]{ param($l) $l -eq "      - name: $name" })
+            while ($lines[$i] -ne '        run: |') { $i++ }
+            $body = @(); $i++
+            while ($lines[$i] -match '^ {10}') { $body += $lines[$i].Substring(10); $i++ }
+            $body -join "`n"
+          }
+          $version = StepBody 'Read product version'
+          $release = (StepBody 'Create GitHub release (tags only)').Replace('gh release create', 'cmd /c echo WOULD-CREATE')
+          if ($release -match 'gh release (create|upload|delete|edit)' -or $release -notmatch 'WOULD-CREATE') { throw 'not safe to run' }
+          $version | Set-Content v.ps1; $release | Set-Content r.ps1
+          $envFile = "$PWD\env.txt"; '' | Set-Content $envFile
+          New-Item -ItemType Directory -Force artifacts/package/DiamondApiManager-1.0.1-win-x64 | Out-Null
+          'x' | Set-Content artifacts/package/DiamondApiManager-1.0.1-win-x64.zip
+          'y' | Set-Content artifacts/package/DiamondApiManager-1.0.1-win-x64/DiamondApiManager.exe
+          function Run($file, $tag, $token) {
+            pwsh -NoProfile -Command "`$ErrorActionPreference='stop'; `$env:GITHUB_REF='refs/tags/$tag'; `$env:GITHUB_REF_NAME='$tag'; `$env:GITHUB_ENV='$envFile'; `$env:PACKAGE='artifacts/package/DiamondApiManager-1.0.1-win-x64'; if ('$token') { `$env:GH_TOKEN='$token' }; . ./$file" 2>&1 | Out-String | Write-Host
+            Write-Host "RESULT $file $tag $token exit=$LASTEXITCODE"; $script:code = $LASTEXITCODE
+          }
+          Run v.ps1 v1.0.1; if ($code -ne 0) { throw 'matching tag refused' }
+          Get-Content $envFile
+          Run v.ps1 v1.0.2; if ($code -eq 0) { throw 'wrong tag accepted' }
+          Run r.ps1 v1.0.0; if ($code -eq 0) { throw 'existing release accepted' }
+          Run r.ps1 v1.0.1; if ($code -ne 0) { throw 'new release refused' }
+          Get-Content artifacts/package/SHA256SUMS.txt
+          Run r.ps1 v1.0.1 invalid-token; if ($code -eq 0) { throw 'failed lookup accepted' }
+          exit 0
