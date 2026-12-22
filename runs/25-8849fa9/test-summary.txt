@@ -1,0 +1,14 @@
+integration.trx: total=30 passed=30 failed=0 outcome=Completed
+ui.trx: total=9 passed=6 failed=3 outcome=Failed
+  NOT PASSED: DiamondApiManager.UiTests.CompaniesLayoutUiTests.Search_favourite_and_row_buttons_work(width: 1440, height: 860) - Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "Mock Company A (Brilliance Gems)"
+Actual:   "DiamondApiManager.Domain.Companies.Compan"···
+           ↑ (pos 0)
+  NOT PASSED: DiamondApiManager.UiTests.CompaniesLayoutUiTests.Search_favourite_and_row_buttons_work(width: 1920, height: 1040) - Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "Mock Company A (Brilliance Gems)"
+Actual:   "DiamondApiManager.Domain.Companies.Compan"···
+           ↑ (pos 0)
+  NOT PASSED: DiamondApiManager.UiTests.CompaniesLayoutUiTests.Search_favourite_and_row_buttons_work(width: 1024, height: 768) - System.InvalidOperationException : Sequence contains no elements
+unit.trx: total=188 passed=188 failed=0 outcome=Completed
