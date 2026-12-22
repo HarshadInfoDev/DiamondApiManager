@@ -1,0 +1,6 @@
+integration.trx: total=30 passed=30 failed=0 outcome=Completed
+ui.trx: total=19 passed=17 failed=2 outcome=Failed
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_at_this_window_size(width: 1024, height: 768, theme: "Light") - download: only 2 rows of the table are visible (6 rows, table {X=288,Y=436,Width=365,Height=136})
+  NOT PASSED: DiamondApiManager.UiTests.ManualChecksUiTests.Every_page_is_usable_at_this_window_size(width: 1000, height: 640, theme: "Light") - download: Button 'Export Excel' Download_ExportExcel hidden: left, {X=288,Y=265,Width=102,Height=33} in window {X=0,Y=0,Width=1000,Height=640}
+download: only 0 rows of the table are visible (2 rows, table {X=0,Y=0,Width=0,Height=0})
+unit.trx: total=188 passed=188 failed=0 outcome=Completed

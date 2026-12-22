@@ -1,0 +1,2 @@
+download: Button 'Export Excel' Download_ExportExcel hidden: left, {X=288,Y=265,Width=102,Height=33} in window {X=0,Y=0,Width=1000,Height=640}
+download: only 0 rows of the table are visible (2 rows, table {X=0,Y=0,Width=0,Height=0})

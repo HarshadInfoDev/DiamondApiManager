@@ -1,0 +1,5 @@
+screen 1920x1080: Windows offers 100% to 175%, in use 100%
+at start: window dpi 168 (175%), system dpi 96, Maximized, window {X=-12,Y=-12,Width=1944,Height=1020} = 1110x582 units, work area {X=0,Y=0,Width=1920,Height=996}
+smallest: window dpi 168 (175%), system dpi 96, Normal, window {X=220,Y=220,Width=1750,Height=996} = 1000x569 units, work area {X=0,Y=0,Width=1920,Height=996}
+
+0 problems

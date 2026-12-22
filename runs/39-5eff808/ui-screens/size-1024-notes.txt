@@ -1,0 +1,1 @@
+download: only 2 rows of the table are visible (6 rows, table {X=288,Y=436,Width=365,Height=136})
