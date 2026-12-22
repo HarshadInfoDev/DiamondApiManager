@@ -182,7 +182,7 @@
                         <StackPanel><TextBlock Text="WITH PROBLEMS (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding InvalidCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_InvalidCount"/></StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Padding="14,10">
-                        <StackPanel><TextBlock Text="ALREADY SENT (SKIPPED)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding SkippedCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel>
+                        <StackPanel><TextBlock Text="ALREADY SENT (SKIPPED)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding SkippedCount, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.AutomationId="Upload_SkippedCount"/></StackPanel>
                     </Border>
                 </UniformGrid>
                 <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ReviewGrid">
@@ -202,7 +202,7 @@
                         <CheckBox IsChecked="{Binding TestMode}" IsEnabled="{Binding CompanyHasTestMode}" AutomationProperties.AutomationId="Upload_TestMode">
                             <TextBlock Text="Test upload (company test mode – creates no live inventory)" TextWrapping="Wrap"/>
                         </CheckBox>
-                        <CheckBox IsChecked="{Binding AllowResend}">
+                        <CheckBox IsChecked="{Binding AllowResend}" AutomationProperties.AutomationId="Upload_AllowResend">
                             <TextBlock Text="Send again even if identical data was already uploaded or is not confirmed" TextWrapping="Wrap"/>
                         </CheckBox>
                         <TextBlock Text="JSON that will be sent (first request)" Style="{StaticResource Text.Label}"/>
@@ -237,7 +237,7 @@
                 <Border><StackPanel><TextBlock Text="TOTAL" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTotal, StringFormat=N0}" FontSize="22" FontWeight="Bold"/></StackPanel></Border>
                 <Border><StackPanel><TextBlock Text="UPLOADED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultSuccess, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Success}" AutomationProperties.AutomationId="Upload_ResultSuccess"/></StackPanel></Border>
                 <Border><StackPanel><TextBlock Text="FAILED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultFailed, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_ResultFailed"/></StackPanel></Border>
-                <Border><StackPanel><TextBlock Text="NOT CONFIRMED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultUnknown, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="NOT CONFIRMED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultUnknown, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.AutomationId="Upload_ResultUnknown"/></StackPanel></Border>
                 <Border><StackPanel><TextBlock Text="PENDING (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultPending, StringFormat=N0}" FontSize="22" FontWeight="Bold"/></StackPanel></Border>
                 <Border Margin="0"><StackPanel><TextBlock Text="FINISHED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTime}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
             </UniformGrid>
