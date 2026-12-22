@@ -133,15 +133,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          # The files of a published release are never replaced: also not by running this workflow again.
-          $view = gh release view $tag 2>&1 | Out-String
-          if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists. Its files were not changed." }
-          if ($view -notmatch 'release not found') { throw "Could not check whether release $tag exists: $view" }
+          # A release made on GitHub's web page has no files yet and gets them here. Files that exist are never replaced,
+          # also not by running this workflow again.
+          $files = (gh release view $tag --json assets --jq '.assets | length' 2>&1 | Out-String).Trim()
+          $exists = $LASTEXITCODE -eq 0
+          if ($exists -and $files -ne '0') { throw "Release $tag already has files ($files). They were not changed." }
+          if (-not $exists -and $files -notmatch 'release not found') { throw "Could not check whether release $tag exists: $files" }
           $zip = "$env:PACKAGE.zip"
           $exe = "$env:PACKAGE/DiamondApiManager.exe"
           Get-FileHash $zip, $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content artifacts/package/SHA256SUMS.txt
-          gh release create $tag $zip $exe artifacts/package/SHA256SUMS.txt --verify-tag --title "Diamond API Manager $tag" --notes-file docs/RELEASE_NOTES.md
-          if ($LASTEXITCODE -ne 0) { throw "Creating the release failed" }
+          if ($exists) { gh release upload $tag $zip $exe artifacts/package/SHA256SUMS.txt }
+          else { gh release create $tag $zip $exe artifacts/package/SHA256SUMS.txt --verify-tag --title "Diamond API Manager $tag" --notes-file docs/RELEASE_NOTES.md }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the release files failed" }
 
       - name: Stop mock server
         if: always()
