@@ -46,9 +46,9 @@ publish/MockServer/DiamondApiManager.MockServer.exe --write-sample-config publis
 ## Releasing a version
 1. Set the version in `Directory.Build.props` (three values) and `src/DiamondApiManager.Desktop/app.manifest`. The workflow takes the ZIP name from `<Version>`. Update the file name in `README.md` and in this document, and write `docs/RELEASE_NOTES.md`.
 2. Merge to `main` and wait for a green run.
-3. Push the tag `v<version>` on that commit. The workflow builds and tests again, then creates the release with the ZIP, the EXE and `SHA256SUMS.txt`.
+3. On GitHub's web page, publish a release without files, with the new tag `v<version>` on `main`. The workflow builds and tests again, then adds the ZIP, the EXE and `SHA256SUMS.txt`. Pushing only the tag also works: the workflow then creates the release itself.
 
-The run stops when the tag does not match `<Version>`, or when a release for the tag already exists. Files of an existing release are never replaced. So do not create the release by hand first; for a correction, use a new version number.
+The run stops when the tag does not match `<Version>`, or when the release already has any file. Existing files are never replaced. For a correction, use a new version number.
 
 **Do not run the workflow again for the tag `v1.0.0`.** That tag contains the old workflow, which rebuilds the files and overwrites those of the 1.0.0 release.
 

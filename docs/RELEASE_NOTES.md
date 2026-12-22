@@ -5,11 +5,13 @@ It runs on Windows 10/11 (64-bit) and needs no .NET installation.
 
 ## Two things that work differently
 1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup made with 1.0.0.
-2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* although the company's answer did not say so. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
+2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* although the company's answer did not say so. *Not confirmed* now also appears when the company answers with an error, a web page, a diamond without a status, or a success code that is not in your settings. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
 
 ## What is better
 - **Fewer double uploads:** every diamond is noted before it is sent. After a crash, a lost connection or **Stop**, importing the same file again skips the unconfirmed diamonds and tells you. You can still choose to send them again.
-- **Login details:** they are no longer passed on when a company's server redirects to another server.
+- **Changed prices:** if a company never confirmed a change, such as a new price, the earlier data is held back too, because it is not clear which version the company has.
+- **Login details:** they are no longer passed on when a company's server redirects to another server. If a company repeats your key, password or access token in its answer, it is hidden in messages, API History, reports and log files.
+- **Busy companies:** when a company says "too many requests" and gives a time to try again, the application waits until then, at most 30 seconds, and tries once more.
 - **Restoring a backup:** it works completely, or your data is put back as it was.
 - **Files in use:** if another program has a data file open, you see a message. An older copy is no longer used without telling you.
 - **Downloads:** they continue when a company sends fewer diamonds per page than requested and also reports the total.
