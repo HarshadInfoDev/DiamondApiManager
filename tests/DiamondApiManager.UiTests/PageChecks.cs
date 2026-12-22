@@ -169,6 +169,8 @@ internal static class PageChecks
                 if (HiddenAfterScrolling(app, button) is { Length: > 0 } hidden) problems.Add($"companies: row button '{name}' hidden: {hidden}, {button.BoundingRectangle}");
 
         app.Navigate("api");
+        Choose(app, "Api_Company", CompanyA);
+        Page(app, "api-token", problems);
         Choose(app, "Api_Company", CompanyB);
         Page(app, "api-download", problems);
         app.Find("Api_TabPost").AsTabItem().Select();

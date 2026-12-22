@@ -6,7 +6,11 @@ namespace DiamondApiManager.Desktop.Views;
 
 public partial class DownloadView
 {
-    public DownloadView() => InitializeComponent();
+    public DownloadView()
+    {
+        InitializeComponent();
+        PageLayout.FillOrScroll(Viewer, Page);
+    }
 
     private DownloadViewModel? Vm => DataContext as DownloadViewModel;
 
