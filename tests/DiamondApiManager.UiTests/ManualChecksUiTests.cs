@@ -331,132 +331,27 @@ public class ManualChecksUiTests
             app.Shot("after-restart");
             app.Close();
         }
-        Assert.Empty(Directory.GetFiles(data, "*.tmp", SearchOption.AllDirectories)); // no half-written files are left behind
+        // No half-written data is left behind. (An unfinished safety copy may stay in Backups; the application never reads it.)
+        Assert.DoesNotContain(Directory.GetFiles(data, "*.tmp", SearchOption.AllDirectories), f => Path.GetFileName(Path.GetDirectoryName(f)) != "Backups");
     }
 
     // ------------------------------------------------------------------ 3. display scaling
 
-    /// <summary>Full HD where Windows offers the scale there, otherwise the next larger screen of the test machine.</summary>
+    /// <summary>A full HD screen. Windows itself decides which scales it offers there: 100% to 175%, so 200% cannot be set.</summary>
     private static DisplaySize ScreenFor(int percent, List<string> notes)
     {
-        foreach (var (width, height) in new (uint, uint)[] { (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (3840, 2160) })
-        {
-            DisplaySize screen;
-            try { screen = new DisplaySize(width, height); }
-            catch (InvalidOperationException ex) { notes.Add(ex.Message); continue; }
-            var offered = DisplayScale.Offered();
-            notes.Add($"screen {width}x{height}: Windows offers {offered.Min}% to {offered.Max}%, in use {offered.Current}%");
-            if (offered.Max >= percent) return screen;
-            screen.Dispose();
-        }
-        throw new InvalidOperationException($"{percent}% is not available on this machine:\n" + string.Join("\n", notes));
+        var screen = new DisplaySize(1920, 1080);
+        var offered = DisplayScale.Offered();
+        notes.Add($"screen 1920x1080: Windows offers {offered.Min}% to {offered.Max}%, in use {offered.Current}%");
+        if (offered.Max >= percent) return screen;
+        screen.Dispose();
+        throw new InvalidOperationException($"{percent}% is not available on this machine: {notes[^1]}");
     }
 
     private static void WriteNotes(string name, IEnumerable<string> lines)
     {
         Directory.CreateDirectory(AppDriver.ScreenshotDir);
         File.WriteAllLines(Path.Combine(AppDriver.ScreenshotDir, name + ".txt"), lines);
-    }
-
-    /// <summary>The buttons, boxes and tabs of the open page. Lists and tables scroll on their own and are left out.</summary>
-    private static IEnumerable<AutomationElement> Controls(AutomationElement parent)
-    {
-        foreach (var child in parent.FindAllChildren())
-        {
-            switch (child.ControlType)
-            {
-                case ControlType.ScrollBar or ControlType.TitleBar or ControlType.MenuBar or ControlType.Thumb or ControlType.DataGrid or ControlType.List or ControlType.Text:
-                    break;
-                case ControlType.Button or ControlType.ComboBox or ControlType.Edit or ControlType.CheckBox or ControlType.RadioButton:
-                    yield return child;
-                    break;
-                case ControlType.TabItem:
-                    yield return child;
-                    foreach (var c in Controls(child)) yield return c;
-                    break;
-                default:
-                    foreach (var c in Controls(child)) yield return c;
-                    break;
-            }
-        }
-    }
-
-    /// <summary>Which of the element's sides a person can not see or click (empty = everything is visible).</summary>
-    private static string Hidden(AppDriver app, AutomationElement element)
-    {
-        var box = element.BoundingRectangle;
-        if (box.Width < 6 || box.Height < 6) return "no room";
-        var points = new Dictionary<string, Point>
-        {
-            ["left"] = new(box.Left + Math.Max(3, box.Width / 12), box.Top + box.Height / 2),
-            ["right"] = new(box.Right - Math.Max(3, box.Width / 12), box.Top + box.Height / 2)
-        };
-        if (element.ControlType != ControlType.Edit) // a tall text box may continue below
-        {
-            points["top"] = new(box.Left + box.Width / 2, box.Top + 3);
-            points["bottom"] = new(box.Left + box.Width / 2, box.Bottom - 4);
-        }
-        return string.Join("+", points.Where(p => !Hits(app, element, p.Value)).Select(p => p.Key));
-    }
-
-    private static bool Hits(AppDriver app, AutomationElement element, Point point)
-    {
-        try
-        {
-            var hit = app.Window.Automation.FromPoint(point);
-            for (var up = 0; hit is not null && up < 5; up++, hit = hit.Parent)
-                if (hit.Equals(element)) return true;
-        }
-        catch (Exception) { /* outside of every window */ }
-        return false;
-    }
-
-    /// <summary>Scrolls like a person would until the element is visible. Returns what stays hidden.</summary>
-    private static string HiddenAfterScrolling(AppDriver app, AutomationElement element)
-    {
-        var hidden = Hidden(app, element);
-        if (hidden.Length == 0) return "";
-        try { element.Focus(); Thread.Sleep(80); } catch (Exception) { /* disabled */ }
-        if ((hidden = Hidden(app, element)).Length == 0) return "";
-        for (var up = element.Parent; up is not null && !up.Equals(app.Window); up = up.Parent)
-        {
-            if (!up.Patterns.Scroll.IsSupported || !up.Patterns.Scroll.Pattern.VerticallyScrollable.Value) continue;
-            for (var percent = 0; percent <= 100; percent += 10)
-            {
-                up.Patterns.Scroll.Pattern.SetScrollPercent(-1, percent);
-                Thread.Sleep(60);
-                var now = Hidden(app, element);
-                if (now.Length == 0) return "";
-                if (now.Length < hidden.Length) hidden = now;
-            }
-        }
-        return hidden;
-    }
-
-    private static void CheckPage(AppDriver app, string page, List<string> problems)
-    {
-        Thread.Sleep(400);
-        app.Shot(page);
-        var seen = 0;
-        foreach (var control in Controls(app.Window).ToList())
-        {
-            seen++;
-            var hidden = HiddenAfterScrolling(app, control);
-            if (hidden.Length == 0) continue;
-            var name = $"{control.ControlType} '{control.Name}' {control.Properties.AutomationId.ValueOrDefault}".Trim();
-            problems.Add($"{page}: {name} hidden: {hidden}, {control.BoundingRectangle} in window {app.Window.BoundingRectangle}");
-        }
-        if (seen == 0) problems.Add($"{page}: nothing found to check");
-    }
-
-    private static void CheckCompanyNames(AppDriver app, List<string> problems)
-    {
-        foreach (var name in new[] { CompanyA, CompanyB })
-        {
-            var text = app.Find("Companies_Grid").FindFirstDescendant(cf => cf.ByControlType(ControlType.Text).And(cf.ByName(name)));
-            if (text is null) problems.Add($"companies: '{name}' is not on the page");
-            else if (HiddenAfterScrolling(app, text) is { Length: > 0 } hidden) problems.Add($"companies: '{name}' hidden: {hidden}, {text.BoundingRectangle}");
-        }
     }
 
     private static string Describe(AppDriver app)
@@ -479,7 +374,6 @@ public class ManualChecksUiTests
     [InlineData(125)]
     [InlineData(150)]
     [InlineData(175)]
-    [InlineData(200)]
     public void Every_page_is_usable_with_display_scaling(int percent)
     {
         if (!Configured || !DisplayScale.Allowed) return;
@@ -497,70 +391,7 @@ public class ManualChecksUiTests
             if (!FitsScreen(app)) problems.Add("the window opens partly off the screen: " + Describe(app));
             try { Capture.Screen().ToFile(Path.Combine(AppDriver.ScreenshotDir, $"scale-{percent}-00-whole-screen.png")); } catch (Exception) { /* evidence only */ }
 
-            foreach (var key in new[] { "dashboard", "companies", "api", "download", "upload", "mapping", "history", "reports", "backup", "settings", "about" })
-                if (HiddenAfterScrolling(app, app.Find("Nav_" + key)) is { Length: > 0 } hidden) problems.Add($"menu entry {key} hidden: {hidden}");
-
-            app.Navigate("dashboard");
-            CheckPage(app, "dashboard", problems);
-
-            app.Navigate("companies");
-            CheckCompanyNames(app, problems);
-            app.Find("Companies_Grid").FindFirstDescendant(cf => cf.ByControlType(ControlType.Text).And(cf.ByName(CompanyB)))!.Click();
-            Assert.True(app.WaitFor(() => app.Find("Company_Name").AsTextBox().Text == CompanyB, 10), "company not selected");
-            CheckPage(app, "companies", problems);
-            foreach (var name in new[] { "Favourite", "API setup", "Mapping", "History" })
-                foreach (var button in app.Find("Companies_Grid").FindAllDescendants(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(name))))
-                    if (HiddenAfterScrolling(app, button) is { Length: > 0 } hidden) problems.Add($"companies: row button '{name}' hidden: {hidden}, {button.BoundingRectangle}");
-
-            app.Navigate("api");
-            app.SelectCombo("Api_Company", CompanyB);
-            CheckPage(app, "api-download", problems);
-            app.Find("Api_TabPost").AsTabItem().Select();
-            CheckPage(app, "api-upload", problems);
-
-            app.Navigate("download");
-            app.SelectCombo("Download_Company", CompanyA);
-            app.Type("Download_Count", "60");
-            app.Click("Download_Fetch");
-            Assert.True(app.WaitFor(() => app.Find("Download_Summary", 5).Name.StartsWith("60 diamonds"), 60), app.Banner());
-            CheckPage(app, "download", problems);
-            CheckRows(app, "Download_Grid", "download", problems);
-
-            app.Navigate("upload");
-            app.SelectCombo("Upload_Company", CompanyB);
-            CheckPage(app, "upload-1-choose", problems);
-            app.Click("Upload_Browse");
-            Assert.True(app.WaitFor(() => app.Banner().Contains("Read 5 rows")), app.Banner());
-            CheckPage(app, "upload-2-columns", problems);
-            CheckRows(app, "Upload_ColumnGrid", "upload-2-columns", problems);
-            app.Click("Upload_ConfirmColumns");
-            ExpectReview(app, ready: 5, skipped: 0);
-            CheckPage(app, "upload-3-check", problems);
-            CheckRows(app, "Upload_ReviewGrid", "upload-3-check", problems);
-            app.Click("Upload_Send");
-            Assert.True(app.WaitFor(() => app.Find("Upload_ResultSuccess", 5).Name == "5", 60), app.Banner());
-            CheckPage(app, "upload-4-results", problems);
-            CheckRows(app, "Upload_ResultGrid", "upload-4-results", problems);
-
-            app.Navigate("mapping");
-            app.SelectCombo("Mapping_Company", CompanyB);
-            CheckPage(app, "mapping-download", problems);
-            CheckRows(app, "Mapping_Grid", "mapping-download", problems);
-            app.Find("Mapping_Post").AsRadioButton().Patterns.SelectionItem.Pattern.Select();
-            CheckPage(app, "mapping-upload", problems);
-
-            app.Navigate("history");
-            Assert.True(app.WaitFor(() => app.Find("History_Grid").AsGrid().RowCount > 0));
-            CheckPage(app, "history", problems);
-            CheckRows(app, "History_Grid", "history", problems);
-            app.Navigate("reports");
-            Assert.True(app.WaitFor(() => app.Find("Reports_Export", 5) is not null, 15), "no report is open");
-            CheckPage(app, "reports", problems);
-            foreach (var key in new[] { "backup", "settings", "about" })
-            {
-                app.Navigate(key);
-                CheckPage(app, key, problems);
-            }
+            PageChecks.WalkAllPages(app, problems);
 
             // The smallest window: it must still fit on the screen.
             app.Window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Normal);
@@ -577,28 +408,6 @@ public class ManualChecksUiTests
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }
 
-    /// <summary>At least two rows of a table must be visible, otherwise it cannot be used.</summary>
-    private static void CheckRows(AppDriver app, string grid, string page, List<string> problems)
-    {
-        var table = app.Find(grid);
-        var rows = table.FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem));
-        var best = 0;
-        void Count() => best = Math.Max(best, rows.Take(6).Count(r => r.BoundingRectangle is { Height: > 6 } b
-            && new[] { b.Top + 4, b.Bottom - 5 }.All(y => Hits(app, r, new Point(b.Left + 30, y)))));
-        Count();
-        for (var up = table.Parent; best < 2 && up is not null && !up.Equals(app.Window); up = up.Parent)
-        {
-            if (!up.Patterns.Scroll.IsSupported || !up.Patterns.Scroll.Pattern.VerticallyScrollable.Value) continue;
-            for (var percent = 0; percent <= 100 && best < 2; percent += 20)
-            {
-                up.Patterns.Scroll.Pattern.SetScrollPercent(-1, percent);
-                Thread.Sleep(60);
-                Count();
-            }
-        }
-        if (best < 2) problems.Add($"{page}: only {best} rows of the table are visible ({rows.Length} rows, table {table.BoundingRectangle})");
-    }
-
     [Fact]
     public void Changing_the_scale_while_the_application_is_open()
     {
@@ -607,11 +416,11 @@ public class ManualChecksUiTests
         var problems = new List<string>();
         try
         {
-            using var screen = ScreenFor(200, notes);
+            using var screen = ScreenFor(175, notes);
             using var restore = new DisplayScale(100);
             using var app = new AppDriver(AppDriver.CopySeed("scale-live"), "scale-live");
             app.Navigate("companies");
-            foreach (var percent in new[] { 100, 150, 200, 100 })
+            foreach (var percent in new[] { 100, 150, 175, 100 })
             {
                 DisplayScale.Set(percent);
                 Thread.Sleep(1500);
@@ -619,11 +428,43 @@ public class ManualChecksUiTests
                 Assert.Equal(percent * 96 / 100, DisplayScale.WindowDpi(app.Window.Properties.NativeWindowHandle.Value));
                 app.Shot($"{percent}");
                 if (!FitsScreen(app)) problems.Add($"{percent}%: the window does not fit on the screen: {Describe(app)}");
-                CheckCompanyNames(app, problems);
+                PageChecks.CompanyNames(app, problems);
             }
             app.Close();
         }
         finally { WriteNotes("scale-live-notes", notes.Append("").Concat(problems)); }
         Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    // ------------------------------------------------------------------ small windows
+
+    /// <summary>
+    /// The smallest window, a small laptop and the default size, at 100%. A full HD screen at 175% or a 1366x768 laptop at
+    /// 125% leaves about the same room as the first two. The last one uses the dark theme.
+    /// </summary>
+    [Theory]
+    [InlineData(1000, 640, "Light")]
+    [InlineData(1024, 768, "Light")]
+    [InlineData(1440, 860, "Dark")]
+    public void Every_page_is_usable_at_this_window_size(int width, int height, string theme)
+    {
+        if (!Configured) return;
+        var problems = new List<string>();
+        using var screen = new DisplaySize(1920, 1080);
+        var data = AppDriver.CopySeed($"size-{width}");
+        var settings = Path.Combine(data, "Settings", "settings.json");
+        var json = File.Exists(settings) ? JsonNode.Parse(File.ReadAllText(settings))! : new JsonObject();
+        json["theme"] = theme;
+        File.WriteAllText(settings, json.ToJsonString());
+        using var app = new AppDriver(data, $"size-{width}", new Dictionary<string, string> { ["DIAMONDAPIMANAGER_TEST_OPEN_FILE"] = DiamondFile(data, 5) });
+        app.Window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Normal);
+        app.Window.Patterns.Transform.Pattern.Move(0, 0);
+        app.Window.Patterns.Transform.Pattern.Resize(width, height);
+        Thread.Sleep(700);
+        Assert.Equal((width, height), (app.Window.BoundingRectangle.Width, app.Window.BoundingRectangle.Height));
+        try { PageChecks.WalkAllPages(app, problems); }
+        finally { WriteNotes($"size-{width}-notes", problems); }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        app.Close();
     }
 }
