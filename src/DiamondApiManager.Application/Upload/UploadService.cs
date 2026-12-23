@@ -452,9 +452,15 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
         if (statusOk)
         {
-            if (flagRefuses && !CompanyAnswer.MayBeStored(root, response.Body) && !CompanyAnswer.IsStillRunning(root, response.Body))
+            // For several diamonds it does not say which ones were refused, so some of them may be stored.
+            if (flagRefuses && batch.Count == 1 && !CompanyAnswer.MayBeStored(root, response.Body) && !CompanyAnswer.IsUndecided(root, response.Body))
             {
                 foreach (var r in batch) (r.Status, r.Message) = (UploadRecordStatus.Failed, errorMessage ?? "The company reported the upload as unsuccessful.");
+                return;
+            }
+            if (flagRefuses)
+            {
+                MarkUnconfirmed(batch, $"{company.Name} refused the upload{(errorMessage is null ? "" : $": {errorMessage}")}, but did not clearly say {(batch.Count == 1 ? "that this diamond was not stored" : $"which of the {batch.Count} diamonds were not stored")}. Check with the company before resending.");
                 return;
             }
             if (flag is not null && !flagOk)
@@ -478,10 +484,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             return;
         }
 
-        // A refusal is not clear when anything in the answer hints at stored diamonds, or when the request is still being worked on
+        // A refusal is not clear when anything in the answer hints at stored diamonds, or when it is not known how far the company got
         // (401, 403 and 429 come before any work is done).
         var refused = codeRefuses && !CompanyAnswer.MayBeStored(root, response.Body)
-            && (code is 401 or 403 or 429 || !CompanyAnswer.IsStillRunning(root, response.Body));
+            && (code is 401 or 403 or 429 || !CompanyAnswer.IsUndecided(root, response.Body));
         foreach (var r in batch)
         {
             r.Status = refused ? UploadRecordStatus.Failed : UploadRecordStatus.Unknown;
@@ -534,7 +540,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 var suffix = recordError is null ? "." : $": {recordError}.";
                 if (IsRefused(status) || status is null && codeRefuses && recordError is not null)
                 {
-                    if (CompanyAnswer.MayBeStored(item, null) || CompanyAnswer.IsStillRunning(item, null))
+                    if (CompanyAnswer.MayBeStored(item, null) || CompanyAnswer.IsUndecided(item, null))
                     {
                         r.Message = $"{company.Name} refused this record, but it may be stored{suffix}{check}"; // "Saved, image failed"
                         continue;

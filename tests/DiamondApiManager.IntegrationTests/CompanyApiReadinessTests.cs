@@ -125,7 +125,7 @@ public class CompanyApiReadinessTests
         using var server = new ScriptedServer(_ => Http(200, """{"success":false,"error":"daily limit reached"}"""));
         var c = NewCompany(server.Url, Flag);
         using var host = Host(c);
-        var s = await Upload(host, c, File(2));
+        var s = await Upload(host, c, File(1)); // for two diamonds it would not say which one: see CompanyAnswerTests
         Assert.All(s.Records, r => Assert.Equal((UploadRecordStatus.Failed, "daily limit reached"), (r.Status, r.Message)));
     }
 

@@ -35,13 +35,15 @@ internal static class CompanyAnswer
     private static readonly HashSet<string> StoredTextWords = [.. StoredWords, "success", "successful", "successfully", "succeeded", "completed", "done"];
     /// <summary>New entries; together with "updated" they make up the total of an upload that adds or changes.</summary>
     private static readonly HashSet<string> NewWords = ["created", "inserted", "added"];
+    /// <summary>As the name of a list or a count: these diamonds were not stored, although the answer is a success.</summary>
+    private static readonly HashSet<string> SkippedWords = ["skipped", "ignored", "omitted", "duplicates"];
     private static readonly HashSet<string> NoneWords = ["no", "0", "zero", "without", "none", "nothing", "neither"];
     private static readonly HashSet<string> NotWords = ["not", "cannot", "never", "unable"];
     private static readonly HashSet<string> TrueTexts = ["true", "1", "yes", "y"];
     private static readonly HashSet<string> FalseTexts = ["false", "0", "no", "n"];
 
     /// <summary>Fields that many companies also fill after a success, e.g. "message": "Created".</summary>
-    private static readonly HashSet<string> GeneralNames = new(StringComparer.OrdinalIgnoreCase) { "message", "msg", "description", "detail", "details" };
+    private static readonly HashSet<string> GeneralNames = new(StringComparer.OrdinalIgnoreCase) { "message", "msg", "title", "description", "detail", "details" };
     private static readonly HashSet<string> CodeNames = new(StringComparer.OrdinalIgnoreCase) { "code", "errorCode", "error_code", "status", "statusCode", "status_code" };
 
     /// <summary>A page for people (sign-in, maintenance) instead of an API answer.</summary>
@@ -78,10 +80,14 @@ internal static class CompanyAnswer
         JsonNode? reason = null;
         var signs = Scan(root, sent, confirmed, skip, ref reason) | (confirmed ? Signs.Yes : Signs.None);
         if (IsProblem(signs)) return reason ?? root;
-        if (confirmed || root is not JsonObject o) return null;
+        if (confirmed) return null;
+        if (root is JsonArray { Count: 0 }) return root;
+        if (root is not JsonObject o) return null;
+        // {"data":[]}: nothing was stored. An empty list of errors is fine.
+        if (o.Any(x => x.Value is JsonArray && !Words(x.Key).Any(RefusalWords.Contains)) && o.All(x => x.Value is null or JsonArray { Count: 0 })) return o;
         // Nothing but a message or a code, e.g. {"data":null,"message":"Please sign in"}: it has to say that it worked.
         var filled = o.Where(x => !IsEmpty(x.Value)).ToList();
-        return filled.Count > 0 && filled.All(x => GeneralNames.Contains(x.Key) || IsStatusOrCode(x.Key))
+        return filled.Count > 0 && filled.All(x => GeneralNames.Contains(x.Key) || IsStatusOrCode(x.Key) || x.Key.Equals("type", StringComparison.OrdinalIgnoreCase))
                && !filled.Any(x => ValueConverter.ToText(x.Value) is { } text && (SaysYes(text, sent) || IsStatusOrCode(x.Key) && IsGoodCode(text))) ? o : null;
     }
 
@@ -139,20 +145,28 @@ internal static class CompanyAnswer
     public static bool SaysNo(JsonNode? root) =>
         root is JsonObject o && o.Any(x => x.Value is JsonValue && Words(x.Key).Any(FlagWords.Contains) && FalseTexts.Contains(Normal(ValueConverter.ToText(x.Value))));
 
-    /// <summary>"The request is still being processed" or "was already processed": the diamond may be stored.</summary>
-    public static bool IsStillRunning(JsonNode? root, string? body) => root switch
+    /// <summary>
+    /// It is not known how far the company got, so the diamond may be stored: "still being processed", "already processed",
+    /// "Gateway timeout", "Internal server error", or a code 5xx inside the answer.
+    /// </summary>
+    public static bool IsUndecided(JsonNode? root, string? body) => root switch
     {
-        null => IsStillRunning(body),
-        JsonObject o => o.Any(x => x.Value is not null && IsStillRunning(x.Value, null)),
-        JsonArray a => a.Any(x => x is not null && IsStillRunning(x, null)),
-        _ => IsStillRunning(ValueConverter.ToText(root))
+        null => IsUndecided(body),
+        JsonObject o => o.Any(x => x.Value is not null && (IsUndecided(x.Value, null)
+            || IsStatusOrCode(x.Key) && int.TryParse(ValueConverter.ToText(x.Value), NumberStyles.None, CultureInfo.InvariantCulture, out var code) && code is 408 or >= 500 and < 600)),
+        JsonArray a => a.Any(x => x is not null && IsUndecided(x, null)),
+        _ => IsUndecided(ValueConverter.ToText(root))
     };
 
-    private static bool IsStillRunning(string? text)
+    private static bool IsUndecided(string? text)
     {
         var words = Words(text);
-        return words.Any(RunningWords.Contains) || words.Contains("processed") && !words.Any(NotWords.Contains);
+        return words.Any(RunningWords.Contains) || IsServerProblem(words) || words.Contains("processed") && !words.Any(NotWords.Contains);
     }
+
+    private static bool IsServerProblem(List<string> words) =>
+        words.Any(w => w is "timeout" or "gateway")
+        || words.Zip(words.Skip(1)).Any(p => p is ("timed" or "time", "out") or ("internal", "server" or "error") or ("server", "error") or ("temporarily", "unavailable"));
 
     /// <summary>Collects the signs of all fields that speak about the result: "success", "uploadStatus", "failed", "message"…</summary>
     private static Signs Scan(JsonNode? node, int sent, bool confirmed, JsonNode?[] skip, ref JsonNode? reason)
@@ -170,7 +184,12 @@ internal static class CompanyAnswer
             var text = value is JsonValue ? ValueConverter.ToText(value) : null;
             var signs = Signs.None;
             JsonNode? shown = null;
-            if (words.Any(RefusalWords.Contains) || words.Any(NotWords.Contains) && words.Any(SuccessWords.Contains))
+            if (words.Any(SkippedWords.Contains))
+            {
+                // With results per diamond, each one says itself whether it was skipped.
+                if (!skip.Any(s => s is JsonArray) && (value is JsonObject { Count: > 0 } ? CountOf(value) != 0 : CountOf(value) > 0)) (signs, shown) = (Signs.No, o);
+            }
+            else if (words.Any(w => RefusalWords.Contains(w) || w == "fault") || words.Any(NotWords.Contains) && words.Any(SuccessWords.Contains))
             {
                 if (IsError(value, words.Contains("code"))) (signs, shown) = (Signs.No, value);
             }
@@ -298,7 +317,7 @@ internal static class CompanyAnswer
         var acceptedWords = Words(accepted);
         var signs = Signs.None;
         foreach (var part in Parts(text)) signs |= ReadPart(part, sent, w => SuccessWords.Contains(w) || acceptedWords.Contains(w));
-        return signs;
+        return IsServerProblem(Words(text)) ? signs | Signs.No | Signs.Open : signs;
     }
 
     private static Signs ReadPart(List<string> words, int sent, Func<string, bool> isYes)
@@ -311,6 +330,13 @@ internal static class CompanyAnswer
             var word = words[i];
             var next = i + 1 < words.Count ? words[i + 1] : string.Empty;
             if (Number(word) is { } number) count = Math.Min(number, count ?? number);
+
+            if (next == "of" && i + 2 < words.Count && Number(word) < Number(words[i + 2]))
+            {
+                // "1 of 2 diamonds listed", whatever the word for it is
+                signs |= sent > 1 ? Signs.No | Signs.Open : Signs.Vague;
+                if (word != "0" && !words.Any(RefusalWords.Contains)) signs |= Signs.Stored;
+            }
 
             if (NoneWords.Contains(word))
             {
