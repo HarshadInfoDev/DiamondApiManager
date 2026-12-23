@@ -82,10 +82,10 @@
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="API key" Style="{StaticResource Text.Label}"/>
                                 <PasswordBox svc:PasswordBoxAssistant.BoundPassword="{Binding NewApiKey, Mode=TwoWay}" AutomationProperties.AutomationId="Endpoint_ApiKey"/>
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                                <WrapPanel Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                                     <TextBlock Text="&#x2714; Stored (encrypted)" Foreground="{DynamicResource Brush.Success}" FontSize="12" VerticalAlignment="Center"/>
                                     <Button Style="{StaticResource Button.Ghost}" Content="Remove" Command="{Binding ClearSecretCommand}" CommandParameter="apiKey" Padding="6,1" Margin="8,0,0,0" FontSize="12"/>
-                                </StackPanel>
+                                </WrapPanel>
                             </StackPanel>
                         </Grid>
 
@@ -93,10 +93,10 @@
                         <StackPanel Visibility="{Binding ShowBearer, Converter={StaticResource BoolToVis}}" Width="420" HorizontalAlignment="Left">
                             <TextBlock Text="Access token" Style="{StaticResource Text.Label}"/>
                             <PasswordBox svc:PasswordBoxAssistant.BoundPassword="{Binding NewBearerToken, Mode=TwoWay}" AutomationProperties.AutomationId="Endpoint_BearerToken"/>
-                            <StackPanel Orientation="Horizontal" Visibility="{Binding HasBearerToken, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                            <WrapPanel Visibility="{Binding HasBearerToken, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                                 <TextBlock Text="&#x2714; Stored (encrypted)" Foreground="{DynamicResource Brush.Success}" FontSize="12" VerticalAlignment="Center"/>
                                 <Button Style="{StaticResource Button.Ghost}" Content="Remove" Command="{Binding ClearSecretCommand}" CommandParameter="bearerToken" Padding="6,1" Margin="8,0,0,0" FontSize="12"/>
-                            </StackPanel>
+                            </WrapPanel>
                         </StackPanel>
 
                         <!-- Basic -->
@@ -113,10 +113,10 @@
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Password" Style="{StaticResource Text.Label}"/>
                                 <PasswordBox svc:PasswordBoxAssistant.BoundPassword="{Binding NewPassword, Mode=TwoWay}"/>
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                                <WrapPanel Visibility="{Binding HasPassword, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                                     <TextBlock Text="&#x2714; Stored (encrypted)" Foreground="{DynamicResource Brush.Success}" FontSize="12" VerticalAlignment="Center"/>
                                     <Button Style="{StaticResource Button.Ghost}" Content="Remove" Command="{Binding ClearSecretCommand}" CommandParameter="password" Padding="6,1" Margin="8,0,0,0" FontSize="12"/>
-                                </StackPanel>
+                                </WrapPanel>
                             </StackPanel>
                         </Grid>
 
@@ -146,10 +146,10 @@
                             <StackPanel Grid.Row="1" Grid.Column="2">
                                 <TextBlock Text="Client secret" Style="{StaticResource Text.Label}"/>
                                 <PasswordBox svc:PasswordBoxAssistant.BoundPassword="{Binding NewClientSecret, Mode=TwoWay}"/>
-                                <StackPanel Orientation="Horizontal" Visibility="{Binding HasClientSecret, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                                <WrapPanel Visibility="{Binding HasClientSecret, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
                                     <TextBlock Text="&#x2714; Stored (encrypted)" Foreground="{DynamicResource Brush.Success}" FontSize="12" VerticalAlignment="Center"/>
                                     <Button Style="{StaticResource Button.Ghost}" Content="Remove" Command="{Binding ClearSecretCommand}" CommandParameter="clientSecret" Padding="6,1" Margin="8,0,0,0" FontSize="12"/>
-                                </StackPanel>
+                                </WrapPanel>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -392,10 +392,14 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid>
+    <!-- Scrolls when the window is too low for the smallest row heights: see PageLayout.cs -->
+    <ScrollViewer x:Name="Viewer" VerticalScrollBarVisibility="Auto" Focusable="False">
+    <Grid x:Name="Page">
+        <!-- Side by side; in narrow windows the tests are below the settings: see ApiConfigView.xaml.cs -->
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
+            <RowDefinition x:Name="SettingsRow" Height="*" MinHeight="200"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
@@ -417,7 +421,7 @@
         <TextBlock Grid.Row="1" Text="Add a company first (Companies page)." Style="{StaticResource Text.Muted}"
                    Visibility="{Binding SelectedCompany, Converter={StaticResource HasValue}, ConverterParameter=invert}"/>
 
-        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTab}" Margin="0,0,16,0"
+        <TabControl x:Name="SettingsTabs" Grid.Row="1" SelectedIndex="{Binding SelectedTab}" Margin="0,0,16,0"
                     Visibility="{Binding SelectedCompany, Converter={StaticResource HasValue}}">
             <TabItem Header="Download (GET)" AutomationProperties.AutomationId="Api_TabGet">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -435,7 +439,8 @@
         </TabControl>
 
         <!-- Tests -->
-        <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top"
+        <ScrollViewer x:Name="TestsPanel" Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top"
                 Visibility="{Binding SelectedCompany, Converter={StaticResource HasValue}}">
             <StackPanel>
                 <TextBlock Text="Test the connection" Style="{StaticResource Text.Section}"/>
@@ -478,5 +483,7 @@
                 </DataGrid>
             </StackPanel>
         </Border>
+        </ScrollViewer>
     </Grid>
+    </ScrollViewer>
 </UserControl>
