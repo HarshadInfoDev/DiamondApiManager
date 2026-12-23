@@ -60,10 +60,12 @@ public static class JsonPath
     }
 
     /// <summary>Returns the node at the path, or null. Property names match case-insensitively as a fallback.</summary>
-    public static JsonNode? Get(JsonNode? root, string? path)
+    public static JsonNode? Get(JsonNode? root, string? path) => Get(root, Parse(path));
+
+    public static JsonNode? Get(JsonNode? root, IEnumerable<Segment> path)
     {
         var node = root;
-        foreach (var seg in Parse(path))
+        foreach (var seg in path)
         {
             if (node is null) return null;
             switch (seg)

@@ -224,7 +224,7 @@ public class UploadRegressionTests
         var co = Company();
         var s = await svc.PrepareAsync(co, Diamonds(3), new UploadOptions());
         await svc.SendAsync(co, s, null, CancellationToken.None);
-        Assert.Equal(UploadRecordStatus.Success, s.Records[0].Status);
+        Assert.Equal(UploadRecordStatus.Unknown, s.Records[0].Status); // a server error may undo what it reports
         Assert.Equal(UploadRecordStatus.Unknown, s.Records[1].Status);
         Assert.False(s.Records[1].CanRetrySafely);
     }

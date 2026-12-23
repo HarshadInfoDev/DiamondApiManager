@@ -108,8 +108,10 @@
                     <TextBlock Text="or" Style="{StaticResource Text.Muted}" HorizontalAlignment="Center"/>
                     <Button Style="{StaticResource Button.Primary}" Content="Choose file…" Command="{Binding BrowseCommand}" HorizontalAlignment="Center" Margin="0,10,0,0"
                             AutomationProperties.AutomationId="Upload_Browse"/>
-                    <Button Content="{Binding DownloadedText}" Command="{Binding UseDownloadedCommand}" HorizontalAlignment="Center" Margin="0,14,0,0"
-                            Visibility="{Binding HasDownloaded, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Upload_UseDownloaded"/>
+                    <Button Command="{Binding UseDownloadedCommand}" HorizontalAlignment="Center" Margin="10,14,10,0"
+                            Visibility="{Binding HasDownloaded, Converter={StaticResource BoolToVis}}" AutomationProperties.AutomationId="Upload_UseDownloaded">
+                        <TextBlock Text="{Binding DownloadedText}" TextWrapping="Wrap" TextAlignment="Center"/>
+                    </Button>
                 </StackPanel>
             </Border>
             <Border Grid.Column="1" Style="{StaticResource Card}" VerticalAlignment="Top">
@@ -128,7 +130,7 @@
         <!-- ================= Step 2 ================= -->
         <DockPanel Grid.Row="1" Visibility="{Binding IsMapColumns, Converter={StaticResource BoolToVis}}">
             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Style="{StaticResource Text.Section}"><Run Text="Match the columns of "/><Run Text="{Binding FilePath, Mode=OneWay}"/></TextBlock>
+                <TextBlock Style="{StaticResource Text.Section}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}"><Run Text="Match the columns of "/><Run Text="{Binding FileName, Mode=OneWay}"/></TextBlock>
                 <TextBlock Style="{StaticResource Text.Muted}" Text="For each column in your file, choose which of our fields it contains. Columns left empty are ignored. Recognised columns are already filled in."/>
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
@@ -188,9 +190,9 @@
                 <DataGrid ItemsSource="{Binding Records}" IsReadOnly="True" AutomationProperties.AutomationId="Upload_ReviewGrid">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60" MinWidth="50"/>
-                        <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
-                        <DataGridTemplateColumn Header="Status" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
-                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">
+                        <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140" MinWidth="100"/>
+                        <DataGridTemplateColumn Header="Status" CellTemplate="{StaticResource StatusCell}" Width="215" MinWidth="215" SortMemberPath="Status"/>
+                        <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" MinWidth="180">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Message}"/></Style></DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
                     </DataGrid.Columns>
@@ -239,7 +241,7 @@
                 <Border><StackPanel><TextBlock Text="FAILED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultFailed, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" AutomationProperties.AutomationId="Upload_ResultFailed"/></StackPanel></Border>
                 <Border><StackPanel><TextBlock Text="NOT CONFIRMED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultUnknown, StringFormat=N0}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource Brush.Warning}" AutomationProperties.AutomationId="Upload_ResultUnknown"/></StackPanel></Border>
                 <Border><StackPanel><TextBlock Text="PENDING (NOT SENT)" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultPending, StringFormat=N0}" FontSize="22" FontWeight="Bold"/></StackPanel></Border>
-                <Border Margin="0"><StackPanel><TextBlock Text="FINISHED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTime}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+                <Border Margin="0"><StackPanel><TextBlock Text="FINISHED" Style="{StaticResource Text.Label}" Margin="0"/><TextBlock Text="{Binding ResultTime}" FontSize="14" FontWeight="SemiBold" Margin="0,6,0,0" TextWrapping="Wrap"/></StackPanel></Border>
             </UniformGrid>
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
                 <Button Content="Export result report (Excel)" Command="{Binding ExportReportCommand}" Margin="0,0,8,8" AutomationProperties.AutomationId="Upload_ExportReport"/>
@@ -254,7 +256,7 @@
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Row" Binding="{Binding SourceRow}" Width="60" MinWidth="50"/>
                     <DataGridTextColumn Header="Stock # / key" Binding="{Binding Key}" Width="140"/>
-                    <DataGridTemplateColumn Header="Result" CellTemplate="{StaticResource StatusCell}" Width="190" SortMemberPath="Status"/>
+                    <DataGridTemplateColumn Header="Result" CellTemplate="{StaticResource StatusCell}" Width="215" MinWidth="215" SortMemberPath="Status"/>
                     <DataGridTextColumn Header="HTTP" Binding="{Binding HttpStatus}" Width="60"/>
                     <DataGridTextColumn Header="Time" Binding="{Binding UploadedAt, StringFormat='HH:mm:ss'}" Width="80"/>
                     <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*">

@@ -13,7 +13,7 @@ Built with C# / .NET 10 / WPF (MVVM). It ships as a self-contained Windows x64 a
 
 ## Quick start (users)
 
-1. Download `DiamondApiManager-1.0.0-win-x64.zip` and extract it to a folder (for example `C:\Program Files\DiamondApiManager` or your Desktop).
+1. Download `DiamondApiManager-1.0.1-win-x64.zip` and extract it to a folder (for example `C:\Program Files\DiamondApiManager` or your Desktop).
 2. Double-click **`DiamondApiManager.exe`**.
 3. Follow `USER_GUIDE.md`. The first step is adding a company and its API settings.
 

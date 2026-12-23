@@ -1,4 +1,18 @@
-# Build and Test Report – Diamond API Manager 1.0.0
+# Build and Test Report – Diamond API Manager
+
+## Version 1.0.1
+The files of 1.0.1 are built and tested in the [workflow run of the tag `v1.0.1`](https://github.com/HarshadInfoDev/DiamondApiManager/actions/workflows/ci.yml?query=branch%3Av1.0.1). It shows the test counts. The files are added to the release only if every test passes.
+
+New automated tests since 1.0.0 cover:
+- uploads with unclear answers, lost connections and crashes, stopping an upload midway, and protection against sending twice
+- redirects, `http://` addresses and hidden login details
+- restoring a backup, and data files that are in use
+- the Companies page at different window sizes, and every page in small windows, in the dark theme and with display scaling of 125%, 150% and 175% (200% and more is not covered)
+
+No real company has been connected yet, and the EXE is not code-signed.
+
+## Version 1.0.0
+Everything below is the report for 1.0.0.
 
 All results come from GitHub Actions on **Windows Server 2025 (`windows-latest`)**, .NET SDK 10.0.405. Every push runs the full pipeline (`.github/workflows/ci.yml`). Screenshots, smoke-test results and a test summary for each run are committed to the [`ci-evidence`](https://github.com/HarshadInfoDev/DiamondApiManager/tree/ci-evidence/runs) branch.
 

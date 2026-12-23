@@ -29,6 +29,7 @@ public sealed class ApiHttpClient : IApiClient
     private readonly IHttpClientFactory _factory;
     private readonly AuthProviderFactory _auth;
     private readonly ISecretStore _secrets;
+    private readonly SecretMasker _masker;
     private readonly IApiHistoryStore _history;
     private readonly ILogger<ApiHttpClient> _logger;
 
@@ -36,11 +37,12 @@ public sealed class ApiHttpClient : IApiClient
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = Task.Delay;
 
     public ApiHttpClient(IHttpClientFactory factory, AuthProviderFactory auth, ISecretStore secrets, IApiHistoryStore history,
-        ILogger<ApiHttpClient> logger, OAuth2ClientCredentialsProvider? oauth = null)
+        ILogger<ApiHttpClient> logger, OAuth2ClientCredentialsProvider? oauth = null, SecretMasker? masker = null)
     {
         _factory = factory;
         _auth = auth;
         _secrets = secrets;
+        _masker = masker ?? new SecretMasker(secrets);
         _history = history;
         _logger = logger;
         if (oauth is not null) oauth.TokenRequested += OnTokenRequested;
@@ -143,13 +145,15 @@ public sealed class ApiHttpClient : IApiClient
                 Status = HistoryStatus.Failed,
                 CompanyId = context.Company.Id,
                 CompanyName = context.Company.Name,
-                Message = Sanitizer.SanitizeText(ex.Message, _secrets.KnownValues)
+                Message = Sanitizer.SanitizeText(ex.Message, SecretValues)
             }, CancellationToken.None).ConfigureAwait(false);
             return (false, ex.Message);
         }
     }
 
     // ------------------------------------------------------------------ internals
+
+    private IReadOnlyList<string> SecretValues => _masker.Values;
 
     private static HttpRequestMessage BuildMessage(ApiEndpointConfig config, ApiRequest request)
     {
@@ -184,7 +188,7 @@ public sealed class ApiHttpClient : IApiClient
                 Body = body,
                 ErrorKind = response.IsSuccessStatusCode ? ApiErrorKind.None : ApiErrorKind.HttpError,
                 ErrorMessage = response.IsSuccessStatusCode ? null : RedirectMessage(response) ?? $"{code} {response.ReasonPhrase}",
-                RetryAfter = response.Headers.RetryAfter?.Delta?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                RetryAfter = WaitTime(response.Headers)?.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)
             };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -239,6 +243,14 @@ public sealed class ApiHttpClient : IApiClient
         r.ErrorKind is ApiErrorKind.Network or ApiErrorKind.Timeout
         || r.StatusCode is (int)HttpStatusCode.BadGateway or (int)HttpStatusCode.ServiceUnavailable or (int)HttpStatusCode.GatewayTimeout;
 
+    /// <summary>Retry-After as seconds or as a date. A date is compared with the company's own clock when it is given.</summary>
+    private static TimeSpan? WaitTime(HttpResponseHeaders headers) => headers.RetryAfter switch
+    {
+        { Delta: { } delta } => delta,
+        { Date: { } date } => date - (headers.Date ?? DateTimeOffset.UtcNow),
+        _ => null
+    };
+
     private static TimeSpan RetryAfter(string? seconds, TimeSpan fallback) =>
         double.TryParse(seconds, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s)
             ? TimeSpan.FromSeconds(Math.Clamp(s, 0, 30)) : fallback;
@@ -259,8 +271,8 @@ public sealed class ApiHttpClient : IApiClient
     {
         try
         {
-            var secrets = _secrets.KnownValues;
-            var sensitiveNames = provider.SensitiveNames(authCtx).ToList();
+            var secrets = SecretValues;
+            var sensitiveNames = provider.SensitiveNames(authCtx).Concat(InsecureHttp.CredentialNames(cfg, req.Url)).ToList();
             var headers = sent is null
                 ? []
                 : sent.Headers.Select(h => new KeyValuePair<string, string>(h.Key, string.Join(", ", h.Value))).ToList();
@@ -308,10 +320,10 @@ public sealed class ApiHttpClient : IApiClient
             Status = ok ? HistoryStatus.Success : HistoryStatus.Failed,
             CompanyId = ctx.CompanyId,
             Method = "POST",
-            Url = Sanitizer.SanitizeUrl(ctx.Settings.TokenUrl, _secrets.KnownValues),
+            Url = Sanitizer.SanitizeUrl(ctx.Settings.TokenUrl, SecretValues),
             StatusCode = status,
             DurationMs = (long)duration.TotalMilliseconds,
-            Message = Sanitizer.SanitizeText(message, _secrets.KnownValues)
+            Message = Sanitizer.SanitizeText(message, SecretValues)
         });
     }
 }
