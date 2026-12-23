@@ -12,6 +12,7 @@ public partial class MainWindow
     private readonly double _minHeight;
     /// <summary>The monitor the window was last fitted to.</summary>
     private IntPtr _monitor;
+    private Box _work;
     /// <summary>The room changed while the window was maximised, minimised or being dragged.</summary>
     private bool _fitLater;
     private bool _dragging;
@@ -35,7 +36,7 @@ public partial class MainWindow
 
         // Changing the display scale or the taskbar, or moving to another monitor, changes the room while the window is open.
         DpiChanged += (_, _) => FitScreenSoon(mayMove: true);
-        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea)) FitScreenSoon(mayMove: true); };
+        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea) && RoomChanged()) FitScreenSoon(mayMove: true); };
         StateChanged += (_, _) => FitScreenIfNeeded();
         LocationChanged += (_, _) => FitScreenIfNeeded(); // e.g. Windows+Shift+Arrow, which is not a drag
     }
@@ -45,7 +46,17 @@ public partial class MainWindow
         base.OnSourceInitialized(e);
         var window = new WindowInteropHelper(this).Handle;
         _monitor = MonitorFromWindow(window, Nearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (GetMonitorInfo(_monitor, ref info)) _work = info.Work;
         HwndSource.FromHwnd(window)?.AddHook(WatchDragging);
+    }
+
+    /// <summary>False when only the taskbar of another monitor changed: then a window stays where the user put it.</summary>
+    private bool RoomChanged()
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var monitor = MonitorFromWindow(new WindowInteropHelper(this).Handle, Nearest);
+        return monitor != _monitor || !GetMonitorInfo(monitor, ref info) || !info.Work.Equals(_work);
     }
 
     /// <summary>While the user drags the window it is left alone. Afterwards it is fitted only if it was dropped on another monitor.</summary>
@@ -96,7 +107,7 @@ public partial class MainWindow
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         var monitor = MonitorFromWindow(window, Nearest);
         if (!GetMonitorInfo(monitor, ref info)) return;
-        _monitor = monitor;
+        (_monitor, _work) = (monitor, info.Work);
         var work = info.Work;
         var dpi = VisualTreeHelper.GetDpi(this);
         MinWidth = Math.Min(_minWidth, work.Width / dpi.DpiScaleX);

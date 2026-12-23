@@ -282,9 +282,13 @@ public sealed partial class UploadViewModel(
         var company = SelectedCompany;
         var maybeStored = _session.Records.Count(r => r.Status == UploadRecordStatus.Pending && r.EarlierUnconfirmedAt is not null && r.RepeatBatch is null);
         var what = TestMode ? "a TEST upload (no live inventory is created)" : "a LIVE upload";
+        var payload = company.PostApi?.Payload;
+        var noRule = !TestMode && string.IsNullOrWhiteSpace(payload?.SuccessFlagPath) && string.IsNullOrWhiteSpace(payload?.RecordResultsPath);
         if (!dialogs.Confirm("Confirm upload",
                 $"Send {ReadyCount:N0} diamonds to {company.Name}?\n\nThis is {what}." +
                 (InvalidCount > 0 ? $"\n{InvalidCount:N0} records with problems will not be sent." : "") +
+                (noRule ? $"\n\nPLEASE NOTE: API Configuration does not say how {company.Name} confirms an upload (success flag or per-diamond results). " +
+                          "The result can only be judged by the wording of the answer, so check with the company that the diamonds arrived." : "") +
                 (maybeStored > 0 ? $"\n\nWARNING: {maybeStored:N0} of them were sent before and never confirmed. If {company.Name} did receive them, they will be there twice." : ""),
                 dangerous: maybeStored > 0))
             return;
