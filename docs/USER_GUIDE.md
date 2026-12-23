@@ -121,7 +121,7 @@ On the Download page click **Export Excel** or **Export CSV**. The file contains
 6. **Results**: every record shows *Uploaded*, *Rejected* (with the company's reason), *Not confirmed* or *Not sent*.
    - **Export result report (Excel)** saves the full report.
    - **Retry safely retryable** resends only records that cannot create duplicates: ones the company clearly rejected (fix the data in your file first), or ones protected by the company's idempotency keys.
-   - **Resend 'not confirmed'…**: *Not confirmed* means the connection was lost, the company's server failed or its answer was unclear after the data was sent, so the company **may** already have it. Only use this after checking with the company.
+   - **Resend 'not confirmed'…**: *Not confirmed* means the connection was lost, the company's server failed or its answer was unclear or contradictory after the data was sent, so the company **may** already have it. Only use this after checking with the company.
 
 ---
 

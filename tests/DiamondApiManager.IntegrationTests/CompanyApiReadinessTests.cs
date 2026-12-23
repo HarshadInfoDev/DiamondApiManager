@@ -401,6 +401,7 @@ public class CompanyApiReadinessTests
     [InlineData("detail.reason", "{\"detail\":{\"reason\":\"account blocked\"}}", "application/json", "account blocked")]
     [InlineData("data.error.message", "{\"data\":{\"error\":{\"code\":17,\"message\":\"account blocked\"}}}", "application/json", "account blocked")]
     [InlineData("message", "{\"message\":\"Upload failed\"}", "application/json", "Upload failed")]
+    [InlineData("detail", "{\"detail\":\"Invalid fields were ignored, diamond stored\"}", "application/json", "Invalid fields")] // both yes and no
     [InlineData("message", "{\"error\":{\"code\":17},\"message\":\"see code\"}", "application/json", "17")]
     [InlineData(null, "{\"success\":false}", "application/json", "false")]
     [InlineData(null, "{\"Success\":\"False\",\"message\":\"account on hold\"}", "application/json", "account on hold")]
@@ -442,7 +443,6 @@ public class CompanyApiReadinessTests
     [InlineData(201, "{\"id\":1,\"message\":\"Diamond created successfully\"}", "message")]
     [InlineData(201, "{\"id\":1,\"Msg\":\"Thank you\"}", "msg")]
     [InlineData(200, "{\"result\":{\"description\":\"Stored, 0 errors\"}}", "result.description")]
-    [InlineData(200, "{\"detail\":\"Invalid fields were ignored, diamond stored\"}", "detail")]
     [InlineData(200, "{\"error\":{\"code\":0,\"message\":\"Operation completed\"}}", "error.message")]
     [InlineData(200, "{\"id\":1}", "$")]
     public async Task Plain_success_answer_without_a_real_error_is_a_confirmation(int code, string body, string? errorPath = null)

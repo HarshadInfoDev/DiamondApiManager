@@ -137,6 +137,8 @@ public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFacto
 
     private async Task<string> GetTokenAsync(AuthContext context, bool forceRefresh, CancellationToken ct)
     {
+        // Before looking for a remembered token: once the secret is gone (e.g. after an import that points to another server), so is the token.
+        var secret = context.RequireSecret(SecretKeys.ClientSecret, "client secret");
         var key = CacheKey(context);
         if (!forceRefresh && _cache.TryGetValue(key, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow) return cached.AccessToken;
 
@@ -149,7 +151,6 @@ public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFacto
             if (!Uri.TryCreate(s.TokenUrl, UriKind.Absolute, out var tokenUri))
                 throw new AuthenticationFailedException("The OAuth token URL is missing or invalid.");
             if (string.IsNullOrWhiteSpace(s.ClientId)) throw new AuthenticationFailedException("The OAuth client ID has not been entered.");
-            var secret = context.RequireSecret(SecretKeys.ClientSecret, "client secret");
 
             var form = new List<KeyValuePair<string, string>>
             {
@@ -217,7 +218,11 @@ public sealed class OAuth2ClientCredentialsProvider(IHttpClientFactory httpFacto
         finally { _tokenLock.Release(); }
     }
 
-    private static string CacheKey(AuthContext c) => $"{c.CompanyId:N}:{c.Direction}:{c.Settings.ClientId}:{c.Settings.TokenUrl}";
+    private static string CacheKey(AuthContext c) =>
+        $"{c.CompanyId:N}:{c.Direction}:{c.Settings.ClientId}:{c.Settings.TokenUrl}:{c.Settings.Scope}:{SecretMark(c.Secret(SecretKeys.ClientSecret))}";
+
+    private static string SecretMark(string? secret) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret ?? "")));
 }
 
 public sealed class AuthProviderFactory(IEnumerable<IAuthProvider> providers)
