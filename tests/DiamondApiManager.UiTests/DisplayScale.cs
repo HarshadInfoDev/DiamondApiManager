@@ -90,6 +90,15 @@ public sealed class DisplayScale : IDisposable
         return System.Drawing.Rectangle.FromLTRB(r[0], r[1], r[2], r[3]);
     }
 
+    /// <summary>The window as it is drawn, in real pixels: without the invisible border, which may lie over the edge of the screen.</summary>
+    public static System.Drawing.Rectangle VisibleBounds(IntPtr window)
+    {
+        var r = new int[4];
+        Check(DwmGetWindowAttribute(window, 9, r, 16), "tell where the window is");
+        return System.Drawing.Rectangle.FromLTRB(r[0], r[1], r[2], r[3]);
+    }
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, [Out] int[] rect, int size);
     [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(nint context);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetDpiForSystem();

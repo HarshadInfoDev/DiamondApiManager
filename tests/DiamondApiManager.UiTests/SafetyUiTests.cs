@@ -12,8 +12,6 @@ public class SafetyUiTests
     private const string CompanyA = "Mock Company A (Brilliance Gems)";
     private const string CompanyB = "Mock Company B (Starlight Diamonds)";
 
-    private static bool Configured => File.Exists(AppDriver.ExePath) && Directory.Exists(Environment.GetEnvironmentVariable("DAM_SEED_DIR"));
-
     private static Dictionary<string, string> RealDialogs(string? openFile = null)
     {
         var env = new Dictionary<string, string> { ["DIAMONDAPIMANAGER_TEST_AUTOCONFIRM"] = "0" };
@@ -51,7 +49,7 @@ public class SafetyUiTests
     [Fact]
     public async Task Lost_answer_is_shown_as_not_confirmed_and_never_sent_again_silently()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var data = AppDriver.CopySeed("lost-answer");
         var exports = Path.Combine(Path.GetDirectoryName(data)!, "Exports");
 
@@ -131,7 +129,7 @@ public class SafetyUiTests
     [Fact]
     public void Credentials_over_http_need_permission()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var data = AppDriver.CopySeed("http");
         var companyA = CompanyFile(data, CompanyA);
         using var app = new AppDriver(data, "http", RealDialogs());
@@ -157,7 +155,7 @@ public class SafetyUiTests
     [Fact]
     public void A_locked_company_file_is_reported_and_not_replaced()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var data = AppDriver.CopySeed("locked");
         var companyA = CompanyFile(data, CompanyA);
         var original = File.ReadAllText(companyA);
