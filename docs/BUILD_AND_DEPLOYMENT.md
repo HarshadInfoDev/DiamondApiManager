@@ -34,14 +34,15 @@ publish/MockServer/DiamondApiManager.MockServer.exe --write-sample-config publis
 ```
 
 ## Continuous integration
-`.github/workflows/ci.yml` runs on every push and pull request on `windows-latest`:
+`.github/workflows/ci.yml` runs on `windows-latest` for pushes to `main` and `feature/**`, for pull requests to `main`, for version tags (`v*`), and when started by hand:
 1. restore, build (Release), unit tests, integration tests;
 2. publish the app and the mock server (self-contained win-x64);
 3. start the mock server and seed a realistic data folder;
 4. UI-automation tests (FlaUI) against the published EXE;
 5. **clean-runtime check**: `C:\Program Files\dotnet` is renamed, `dotnet` is removed from `PATH` and `DOTNET_ROOT` points nowhere, then the EXE is started with `--smoke-test`. It opens every page (light and dark theme), saves screenshots and must exit with code 0. This runs once with an empty data folder (first run) and once with realistic data;
 6. the ZIP package (app + mock server + docs) is uploaded as the `DiamondApiManager-win-x64` artifact;
-7. screenshots, smoke results and a test summary are committed to the `ci-evidence` branch.
+7. for pushes to a branch, screenshots, smoke results and a test summary are committed to the `ci-evidence` branch;
+8. for version tags only, the files are added to the GitHub release (see below).
 
 ## Releasing a version
 1. Set the version in `Directory.Build.props` (three values) and `src/DiamondApiManager.Desktop/app.manifest`. The workflow takes the ZIP name from `<Version>`. Update the file name in `README.md` and in this document, and write `docs/RELEASE_NOTES.md`.

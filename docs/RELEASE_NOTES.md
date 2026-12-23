@@ -5,18 +5,19 @@ It runs on Windows 10/11 (64-bit) and needs no .NET installation.
 
 ## Two things that work differently
 1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup made with 1.0.0.
-2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* although the company's answer did not say so. The same goes for an answer that reports success but contains an error or a web page, leaves out a diamond's status, or uses a success code that is not in your settings. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
+2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* or *Rejected* although the company's answer did not clearly say so. Examples are an answer that reports success but contains an error or a web page, a diamond without a status or with one like "queued", or a success code that is not in your settings. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
 
 ## What is better
 - **Fewer double uploads:** every diamond is noted before it is sent. After a crash, a lost connection or **Stop**, importing the same file again skips the unconfirmed diamonds and tells you. You can still choose to send them again.
-- **Changed prices:** if a company never confirmed a change, such as a new price, the earlier data is held back too, because it is not clear which version the company has.
-- **Login details:** they are no longer passed on when a company's server redirects to another server. If a company repeats your key, password or access token in its answer, it is hidden in messages, API History, reports and log files.
+- **Changed prices:** if a company never confirmed a change, such as a new price, the earlier data is held back too, because it is not clear which version the company has. A price that goes back to an earlier value is sent as a new upload. Before, a company that uses idempotency keys could take it for a repeat and ignore it.
+- **Login details:** they are no longer passed on when a company's server redirects to another server. If a company repeats your key, password or access token (4 characters or more) in its answer, it is hidden in messages, API History, reports and log files.
 - **Busy companies:** when a company says "too many requests" and gives a time to try again, the application waits until then, at most 30 seconds, and tries once more.
 - **Restoring a backup:** it works completely, or your data is put back as it was.
 - **Files in use:** if another program has a data file open, you see a message. An older copy is no longer used without telling you.
 - **Downloads:** they continue when a company sends fewer diamonds per page than requested and also reports the total.
 - **Numbers and files:** `.90 ct`, `0,900 ct` and `1,05,000` are read correctly, and so are CSV files saved by Excel in the Windows format.
-- **Companies page:** names and buttons stay visible in small windows. Use the new **Sort by** box where the column headings are hidden.
+- **Small windows and larger display scaling:** every page stays usable. Where there is little room, parts of a page move below each other or the page scrolls. The window also adjusts when you change the scaling while the application is open.
+- **Companies page:** in small windows, use the new **Sort by** box where the column headings are hidden.
 
 ## How to update
 1. Open the old version, choose **Backup & Restore → Create backup…** and set a password. Without a password, login details are not in the backup.
@@ -28,6 +29,7 @@ Your companies, settings, login details and history stay. They are not in the pr
 
 ## Known limits
 - **No real company has been connected yet.** Everything was tested with the mock companies. Start with one or two diamonds per company, and ask the company whether they arrived once.
+- Display scaling was checked at 125%, 150% and 175% on a full HD screen. 200% and more has not been checked.
 - The application is not code-signed, so Windows may show "Windows protected your PC". If you downloaded it from the official release page, click **More info → Run anyway**. `SHA256SUMS.txt` lets you check the download.
 - Login details can only be read by the same Windows user on the same computer. To move to another computer, use a backup with a password.
 

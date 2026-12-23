@@ -4,10 +4,10 @@
 The files of 1.0.1 are built and tested in the [workflow run of the tag `v1.0.1`](https://github.com/HarshadInfoDev/DiamondApiManager/actions/workflows/ci.yml?query=branch%3Av1.0.1). It shows the test counts. The files are added to the release only if every test passes.
 
 New automated tests since 1.0.0 cover:
-- uploads with unclear answers, lost connections and crashes, and protection against sending twice
+- uploads with unclear answers, lost connections and crashes, stopping an upload midway, and protection against sending twice
 - redirects, `http://` addresses and hidden login details
 - restoring a backup, and data files that are in use
-- the Companies page at different window sizes
+- the Companies page at different window sizes, and every page in small windows, in the dark theme and with display scaling of 125%, 150% and 175% (200% and more is not covered)
 
 No real company has been connected yet, and the EXE is not code-signed.
 
