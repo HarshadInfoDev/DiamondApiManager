@@ -98,7 +98,126 @@ public class CompanyAnswerTests
     [InlineData("success", "true", "{\"success\":false,\"inserted\":1,\"failed\":1}", NotConfirmed)]
     [InlineData("success", "true", "{\"success\":false,\"status\":\"processing\"}", NotConfirmed)]
     public async Task Success_flag_is_a_refusal_only_when_it_clearly_says_so(string path, string? value, string body, UploadRecordStatus expected) =>
-        await Check(p => (p.SuccessFlagPath, p.SuccessValue) = (path, value), 200, body, expected, expected);
+        await CheckOneAndTwo(p => (p.SuccessFlagPath, p.SuccessValue) = (path, value), body, expected);
+
+    /// <summary>A refusal of two diamonds inside a success code does not say which of them were refused.</summary>
+    private static async Task CheckOneAndTwo(Action<PostPayloadSettings> settings, string body, UploadRecordStatus expected)
+    {
+        if (expected == Rejected) await Check(settings, 200, body, Rejected);
+        var two = expected == Rejected ? NotConfirmed : expected;
+        await Check(settings, 200, body, two, two);
+    }
+
+    private static void Flag(PostPayloadSettings p) => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true");
+
+    [Theory]
+    [InlineData("\"error\":\"1 diamond could not be saved\"")]
+    [InlineData("\"error\":\"T-1 ok, T-2 price missing\"")]
+    [InlineData("\"error\":\"price missing\"")]
+    [InlineData("\"data\":[{\"id\":55,\"stock_no\":\"T-1\"}]")]
+    public async Task Two_diamonds_refused_without_saying_which_are_not_confirmed(string rest)
+    {
+        await Check(Flag, 200, "{\"success\":false," + rest + "}", NotConfirmed, NotConfirmed);
+        await Check(p => { PerRecord(p); Flag(p); }, 200, "{\"success\":false," + rest + "}", NotConfirmed, NotConfirmed);
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(404)]
+    [InlineData(405)]
+    [InlineData(413)]
+    [InlineData(415)]
+    [InlineData(422)]
+    [InlineData(401)]
+    [InlineData(403)]
+    public async Task Two_diamonds_refused_by_the_http_code_are_rejected(int code) =>
+        await Check(Flag, code, "{\"success\":false,\"error\":\"price missing\"}", Rejected, Rejected);
+
+    [Theory]
+    [InlineData("price missing", Rejected)]
+    [InlineData("Gateway timeout", NotConfirmed)]
+    [InlineData("Request timed out, please check later", NotConfirmed)]
+    [InlineData("Internal server error", NotConfirmed)]
+    [InlineData("INTERNAL_ERROR", NotConfirmed)]
+    [InlineData("Service temporarily unavailable", NotConfirmed)]
+    public async Task Refusal_of_one_diamond_is_not_clear_when_the_company_had_a_problem_itself(string error, UploadRecordStatus expected)
+    {
+        await Check(Flag, 200, $$"""{"success":false,"error":"{{error}}"}""", expected);
+        await Check(Plain, 400, $$"""{"error":"{{error}}"}""", expected, expected);
+        await Check(PerRecord, 200, $$"""{"results":[{"stock_no":"T-1","status":"error","message":"{{error}}"}]}""", expected);
+        await Check(PerRecord, 200, $$"""{"results":[{"stock_no":"T-1","status":"{{(expected == Rejected ? "rejected" : error)}}"}]}""", expected);
+    }
+
+    [Theory]
+    [InlineData("timeout while saving")]
+    [InlineData("Bad gateway")]
+    public async Task Diamond_refused_because_of_a_server_problem_is_not_confirmed(string message) =>
+        await Check(PerRecord, 200, $$"""{"results":[{"stock_no":"T-1","status":"error","message":"{{message}}"},{"stock_no":"T-2","status":"error","message":"price missing"}]}""", NotConfirmed, Rejected);
+
+    [Fact]
+    public async Task Code_5xx_inside_a_refusal_is_not_confirmed() => await Check(Flag, 200, "{\"success\":false,\"code\":500}", NotConfirmed);
+
+    [Theory]
+    [InlineData("\"skipped\":[\"T-2\"]", NotConfirmed)]
+    [InlineData("\"skipped\":1", NotConfirmed)]
+    [InlineData("\"ignored\":[{\"stock_no\":\"T-2\"}]", NotConfirmed)]
+    [InlineData("\"omitted\":{\"count\":1}", NotConfirmed)]
+    [InlineData("\"not_processed\":1", NotConfirmed)]
+    [InlineData("\"duplicates\":[\"T-2\"]", NotConfirmed)]
+    [InlineData("\"message\":\"1 of 2 diamonds listed\"", NotConfirmed)]
+    [InlineData("\"message\":\"2 of 2 diamonds listed\"", Uploaded)]
+    [InlineData("\"skipped\":0,\"ignored\":[],\"omitted\":{\"count\":0},\"not_processed\":0,\"duplicates\":null", Uploaded)]
+    [InlineData("\"skip_duplicates\":true,\"duplicates\":false", Uploaded)]
+    public async Task Success_for_two_diamonds_of_which_one_was_left_out_is_not_confirmed(string rest, UploadRecordStatus expected)
+    {
+        await Check(Flag, 200, "{\"success\":true," + rest + "}", expected, expected);
+        await Check(Plain, 200, "{\"success\":true," + rest + "}", expected, expected);
+    }
+
+    [Fact]
+    public async Task Results_per_diamond_say_themselves_which_one_was_skipped() =>
+        await Check(PerRecord, 200, "{\"skipped\":1,\"results\":[" + T1Accepted + ",{\"stock_no\":\"T-2\",\"status\":\"skipped\"}]}", Uploaded, NotConfirmed);
+
+    [Theory]
+    [InlineData("{\"fault\":{\"faultstring\":\"Invalid key\"}}", NotConfirmed)]
+    [InlineData("{\"title\":\"Unauthorized\"}", NotConfirmed)]
+    [InlineData("{\"type\":\"about:blank\",\"title\":\"Session expired\",\"detail\":null}", NotConfirmed)]
+    [InlineData("[]", NotConfirmed)]
+    [InlineData("{\"data\":[]}", NotConfirmed)]
+    [InlineData("{\"data\":[],\"errors\":[]}", NotConfirmed)]
+    [InlineData("{\"data\":{}}", Uploaded)]
+    [InlineData("{\"errors\":[]}", Uploaded)]
+    public async Task Error_object_or_empty_list_without_any_rule_is_not_confirmed(string body, UploadRecordStatus expected)
+    {
+        await Check(Plain, 200, body, expected);
+        await Check(Plain, 200, body, expected, expected);
+    }
+
+    [Fact]
+    public async Task Diamonds_refused_without_saying_which_can_be_corrected_and_sent_again()
+    {
+        var refuse = true;
+        using var server = new ScriptedServer(_ => Http(200, refuse ? "{\"success\":false,\"error\":\"T-2 price missing\"}" : "{\"success\":true}"));
+        var c = NewCompany(server.Url, Flag);
+        using var host = Host(c);
+        var upload = host.Get<UploadService>();
+        var s = await Upload(host, c, 2);
+        Assert.All(s.Records, r => Assert.Contains("T-2 price missing", r.Message));
+        Assert.All(s.Records, r => Assert.Contains("which of the 2 diamonds", r.Message));
+
+        refuse = false;
+        var corrected = File(2);
+        corrected[1].Price = 2000m;
+        var next = await upload.PrepareAsync(c, corrected, new UploadOptions());
+        Assert.Equal([UploadRecordStatus.Skipped, UploadRecordStatus.Pending], next.Records.Select(r => r.Status)); // the correction is sent, the other waits for the user
+        next = await upload.PrepareAsync(c, corrected, new UploadOptions { AllowResendOfUnconfirmed = true });
+        await upload.SendAsync(c, next, null, CancellationToken.None);
+        Assert.All(next.Records, r => Assert.Equal(Uploaded, r.Status));
+
+        // Also from the result page, without a new file.
+        var retry = await upload.PrepareRetryAsync(c, s, includeUnconfirmed: true);
+        Assert.Equal(1, retry.PendingCount); // T-1 is accepted meanwhile
+    }
 
     // ------------------------------------------------------------------ results per diamond
 
@@ -139,7 +258,7 @@ public class CompanyAnswerTests
     [InlineData("{\"success\":true,\"results\":{\"T-1\":{\"status\":\"rejected\"}}}", NotConfirmed)]
     [InlineData("{\"success\":false,\"error\":\"closed today\"}", Rejected)]
     public async Task Success_flag_does_not_replace_missing_results(string body, UploadRecordStatus expected) =>
-        await Check(p => { PerRecord(p); (p.SuccessFlagPath, p.SuccessValue) = ("success", "true"); }, 200, body, expected, expected);
+        await CheckOneAndTwo(p => { PerRecord(p); Flag(p); }, body, expected);
 
     [Theory]
     [InlineData("listed", "\"listed\"", Uploaded)]
@@ -259,7 +378,7 @@ public class CompanyAnswerTests
     [InlineData("\"error\":\"closed today\",\"updated_at\":\"2026-12-23T10:00:00Z\"")]
     public async Task Clear_refusal_of_the_whole_request_is_rejected(string rest)
     {
-        await Check(p => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true"), 200, "{\"success\":false," + rest + "}", Rejected, Rejected);
+        await CheckOneAndTwo(Flag, "{\"success\":false," + rest + "}", Rejected);
         await Check(Plain, 422, "{" + rest + "}", Rejected, Rejected);
     }
 
