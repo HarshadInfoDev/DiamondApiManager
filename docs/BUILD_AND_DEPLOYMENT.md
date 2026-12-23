@@ -43,8 +43,17 @@ publish/MockServer/DiamondApiManager.MockServer.exe --write-sample-config publis
 6. the ZIP package (app + mock server + docs) is uploaded as the `DiamondApiManager-win-x64` artifact;
 7. screenshots, smoke results and a test summary are committed to the `ci-evidence` branch.
 
+## Releasing a version
+1. Set the version in `Directory.Build.props` (three values) and `src/DiamondApiManager.Desktop/app.manifest`. The workflow takes the ZIP name from `<Version>`. Update the file name in `README.md` and in this document, and write `docs/RELEASE_NOTES.md`.
+2. Merge to `main` and wait for a green run.
+3. On GitHub's web page, publish a release without files, with the new tag `v<version>` on `main`. The workflow builds and tests again, then adds the ZIP, the EXE and `SHA256SUMS.txt`. Pushing only the tag also works: the workflow then creates the release itself.
+
+The run stops when the tag does not match `<Version>`, or when the release already has any file. Existing files are never replaced. For a correction, use a new version number.
+
+**Do not run the workflow again for the tag `v1.0.0`.** That tag contains the old workflow, which rebuilds the files and overwrites those of the 1.0.0 release.
+
 ## Installation on a user's computer
-1. Extract `DiamondApiManager-1.0.0-win-x64.zip` to any folder (no administrator rights needed).
+1. Extract `DiamondApiManager-1.0.1-win-x64.zip` to any folder (no administrator rights needed).
 2. Start `DiamondApiManager.exe`. Optionally create a desktop shortcut (right-click → *Send to → Desktop*).
 3. On first start the data folder `%LOCALAPPDATA%\DiamondApiManager\Data` is created.
 
