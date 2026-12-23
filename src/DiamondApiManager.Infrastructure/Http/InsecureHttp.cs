@@ -21,9 +21,8 @@ public static class InsecureHttp
 
     private static List<string> Unconfirmed(ApiEndpointConfig config, params string?[] urls)
     {
-        var targets = new List<string?>();
-        if (config.Auth.Type != AuthType.None || config.Headers.Concat(config.QueryParameters).Any(h => Sanitizer.IsSensitiveName(h.Key)))
-            targets.AddRange(urls);
+        var everywhere = config.Auth.Type != AuthType.None || CredentialNames(config, null).Count > 0;
+        var targets = urls.Where(u => everywhere || CredentialNames(config, u).Count > 0 || Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.UserInfo.Length > 0).ToList();
         if (config.Auth.Type == AuthType.OAuth2ClientCredentials) targets.Add(config.Auth.TokenUrl);
         return targets
             .Select(t => Uri.TryCreate(t, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp && !uri.IsLoopback
@@ -33,4 +32,14 @@ public static class InsecureHttp
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <summary>
+    /// Names of custom headers and parameters (also typed into the address itself) that look like a credential. "key" and
+    /// "X-Partner-Key" count too; in answers such names are too general, but here asking once too often is harmless.
+    /// </summary>
+    internal static List<string> CredentialNames(ApiEndpointConfig config, string? url) =>
+        config.Headers.Concat(config.QueryParameters).Select(h => h.Key)
+            .Concat(Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Query.TrimStart('?').Split('&').Select(p => Uri.UnescapeDataString(p.Split('=')[0])) : [])
+            .Where(name => Sanitizer.IsSensitiveName(name) || name.Trim().EndsWith("key", StringComparison.OrdinalIgnoreCase))
+            .ToList();
 }

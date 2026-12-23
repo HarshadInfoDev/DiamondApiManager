@@ -78,21 +78,28 @@ Same as above. **Use the same authentication as the download API** copies the se
 
 ### How to read the company's answer
 - **Success HTTP codes**: e.g. `200, 201`. Leave empty to accept any 2xx. When the company answers another 2xx code (e.g. `202`), the records are shown as *Not confirmed*.
-- **Success flag path / value**: if the company always answers 200 but says `"success": false` on failure, use path `success` and value `true`.
+- **Success flag path / value**: if the company always answers 200 but says `"success": false` on failure, use path `success` and value `true` (`1` and `true` count as the same). The records are *Rejected* only when the flag clearly says no, e.g. `false`, `failed` or `rejected`. Any other value, e.g. `queued` or `partially failed`, is shown as *Not confirmed*.
 - **Error message path**: where the reason is, e.g. `error` or `errors[0].message`.
-- **Per-diamond results** (bulk uploads where some can fail): results path (e.g. `results`), the diamond id path inside each result (e.g. `stock_no`), the status path (e.g. `status`), the value that means accepted (e.g. `accepted`), and the error path (e.g. `message`). A status that is neither the accepted value nor a clear refusal (e.g. `queued`) is shown as *Not confirmed*.
+- **Per-diamond results** (bulk uploads where some can fail): results path (e.g. `results`), the diamond id path inside each result (e.g. `stock_no`), the status path (e.g. `status`), the value that means accepted (e.g. `accepted`), and the error path (e.g. `message`). A status that is neither the accepted value nor a clear refusal (e.g. `queued`, or `listed_with_errors` when `listed` means accepted) is shown as *Not confirmed*. Always enter the accepted value when the company sends a status.
 - **Our field used as diamond id**: `StockNumber` (default) or `DiamondCode`, whichever the company echoes back.
 
 ### Safety
 
-- **Idempotency header**: if the company supports idempotency keys (e.g. `Idempotency-Key`), enter the header name. Each request then carries its own key. Repeating a request that was not confirmed uses the same key, so it cannot create duplicates. Sending the same data anew later (for example a price that goes back to its old value) gets a new key. Without it, records with an unclear outcome are marked *Not confirmed* and are never resent automatically.
+- **Idempotency header**: if the company supports idempotency keys (e.g. `Idempotency-Key`), enter the header name. Each request then carries its own key. Repeating a request that was not confirmed uses the same key, so it cannot create duplicates. After a change of the address, method, fixed query parameters or this header name, such a repeat is no longer offered as safe. Sending the same data anew later (for example a price that goes back to its old value) gets a new key. Without it, records with an unclear outcome are marked *Not confirmed* and are never resent automatically.
 - **Test mode**: enter the company's test header, test parameter or separate test URL. **Test upload** and the upload page's *Test upload* option are only available when one of these is configured.
 - **Example success / error answers**: paste them from the documentation for reference.
 
-- **https only**: when an address starts with `http://` and is not on this computer, saving asks for your permission, because credentials would travel unencrypted. Until you allow it, nothing is sent.
+- **https only**: when an address starts with `http://` and is not on this computer, saving asks for your permission, because credentials would travel unencrypted. Until you allow it, nothing is sent. This also applies to a key typed into the address, a query parameter or a custom header with *No authentication*, when its name looks like a credential (e.g. `key`, `X-Partner-Key`).
 - **Redirects**: if the company has moved its upload address, the upload stops with the new address in the message. Enter that address here.
-- **Per-diamond results**: when a results path is set but the answer contains no results, the records are shown as *Not confirmed*. The same happens to a diamond whose result has no status at the status path, or, when no accepted value is entered, has an error message.
-- **No success flag and no results path**: the HTTP code alone decides. Only a web page or an answer that clearly reports a failure is shown as *Not confirmed*: an error at the error message path or in a field `error` or `errors`, `"success": false`, or a status such as `error` or `failed`. Values such as `null`, `0`, `"No error"` or a message like `"Created"` are not errors.
+- **Per-diamond results**: when a results path is set but the answer contains no results, the records are shown as *Not confirmed*, also when the success flag says yes. The same happens to a diamond that is missing from the results, is listed twice, has no status at the status path, or, when no accepted value is entered, has an error message. An accepted diamond is *Not confirmed* when the rest of the answer contradicts it: HTTP 5xx, `"success": false`, an error in its own result, or a failure that no refused diamond explains.
+- **Error codes**: HTTP 4xx means *Rejected*, unless the answer reports stored diamonds (e.g. `"inserted": 1`) or, for HTTP 409, says that the request is still running or was already processed. HTTP 408 and 5xx are always *Not confirmed*.
+- **No success flag and no results path**: a success code is the confirmation, also with an empty answer or the returned record. The records are shown as *Not confirmed* when the answer itself says or suggests something else:
+  - an error at the error message path or in a field such as `error`, `errors` or `failed`;
+  - `"success": false`, `"inserted": 0`, a status or code such as `error`, `queued` or `401`, or a message such as `"Upload failed"`;
+  - only a message or a code that does not say that it worked, e.g. `{"detail": "Please sign in"}`;
+  - a text that does not say that it worked (`OK` and `stored` do), a web page, or an answer that is cut off.
+
+  Values such as `null`, `0`, `"No error"` or a message like `"Created"` are not errors.
 
 ### Duplicate protection
 The application remembers which record versions each company accepted, and which were sent without a clear answer. Sending identical data again is skipped unless you explicitly allow it. Changed data (for example a new price) is sent normally. If the company never confirmed such a change, going back to the earlier data is held back too, because it is not clear which version they have.

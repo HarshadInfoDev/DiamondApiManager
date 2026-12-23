@@ -272,7 +272,7 @@ public sealed class ApiHttpClient : IApiClient
         try
         {
             var secrets = SecretValues;
-            var sensitiveNames = provider.SensitiveNames(authCtx).ToList();
+            var sensitiveNames = provider.SensitiveNames(authCtx).Concat(InsecureHttp.CredentialNames(cfg, req.Url)).ToList();
             var headers = sent is null
                 ? []
                 : sent.Headers.Select(h => new KeyValuePair<string, string>(h.Key, string.Join(", ", h.Value))).ToList();
