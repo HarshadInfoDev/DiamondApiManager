@@ -127,7 +127,7 @@ public sealed class BackupService(
         }
 
         // 2. Safety backup of the current state (credentials stay DPAPI-encrypted, usable only by this Windows user).
-        var safety = Path.Combine(paths.BackupsDir, $"auto-before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var safety = Path.Combine(paths.BackupsDir, $"auto-before-restore-{DateTime.Now:yyyyMMdd-HHmmss-fff}.zip");
         try
         {
             paths.EnsureCreated();
@@ -144,13 +144,18 @@ public sealed class BackupService(
 
         // 3. Replace data: all or nothing.
         var restoredCompanies = 0;
-        var secretsRestored = manifest.DpapiSecrets;
+        var secretsRestored = false;
+        var secretsKept = false;
+        var secretsRemovedFor = new List<string>();
         try
         {
+            companies.Reload(); // another window may have changed them
+            var before = await companies.GetAllAsync(ct).ConfigureAwait(false);
             await Task.Run(() =>
             {
                 using var restore = RestoreTransaction.Begin(paths.DataRoot);
                 var files = new List<string>();
+                var restored = new List<Company>();
                 using (var zip = ZipFile.OpenRead(zipPath))
                     foreach (var e in zip.Entries)
                     {
@@ -162,8 +167,9 @@ public sealed class BackupService(
                         files.Add(file);
                         if (!isCompany) continue;
                         restoredCompanies++;
-                        if (JsonSerializer.Deserialize<Company>(File.ReadAllText(restore.Stage(file)), JsonDefaults.Options) is { } c && ForgetHttpConsent(c))
-                            File.WriteAllText(restore.Stage(file), JsonSerializer.Serialize(c, JsonDefaults.Options));
+                        if (JsonSerializer.Deserialize<Company>(File.ReadAllText(restore.Stage(file)), JsonDefaults.Options) is not { } c) continue;
+                        restored.Add(c);
+                        if (ForgetHttpConsent(c)) File.WriteAllText(restore.Stage(file), JsonSerializer.Serialize(c, JsonDefaults.Options));
                     }
 
                 using var ledgerLock = JsonUploadLedger.AcquireFileLock(paths);
@@ -172,17 +178,33 @@ public sealed class BackupService(
 
                 // Companies that are not in the backup disappear; other folders keep their additional files.
                 files.AddRange(Directory.GetFiles(paths.CompaniesDir, "*.json*").Select(f => Path.GetRelativePath(paths.DataRoot, f)));
-                if (secretsJson is not null) files.AddRange([DpapiSecretsName, DpapiSecretsName + ".bak"]);
+
+                Dictionary<string, string>? newSecrets = null; // null: secrets.dat stays, or comes from the backup as it is
+                secretsRestored = secretsJson is not null || files.Contains(Path.Combine("Settings", "secrets.dat"));
+                if (secretsJson is not null) newSecrets = JsonSerializer.Deserialize<Dictionary<string, string>>(secretsJson, JsonDefaults.Compact) ?? [];
+                else if (!secretsRestored)
+                {
+                    // The credentials saved here stay, but only for the servers they were entered for.
+                    secrets.Reload();
+                    var saved = secrets.ExportAll().ToDictionary(kv => kv.Key, kv => kv.Value);
+                    foreach (var c in restored)
+                        foreach (var d in new[] { ApiDirection.Get, ApiDirection.Post })
+                        {
+                            if (!GoesToAnotherServer(ApiOf(before.FirstOrDefault(b => b.Id == c.Id), d), ApiOf(c, d))) continue;
+                            var foreign = saved.Keys.Where(k => BelongsTo(k, c.Id, d)).ToList();
+                            foreach (var k in foreign) saved.Remove(k);
+                            if (foreign.Count > 0) secretsRemovedFor.Add($"'{c.Name}' ({(d == ApiDirection.Get ? "download" : "upload")})");
+                        }
+                    secretsKept = restored.Any(c => saved.Keys.Any(k => BelongsTo(k, c.Id, ApiDirection.Get) || BelongsTo(k, c.Id, ApiDirection.Post)));
+                    if (secretsRemovedFor.Count > 0) newSecrets = saved;
+                }
+                // Also the older copy, which would be used if the new file could not be read.
+                if (secretsRestored || newSecrets is not null) files.AddRange([DpapiSecretsName, DpapiSecretsName + ".bak"]);
                 try
                 {
                     restore.Apply(files.Select(f => f.Replace('/', Path.DirectorySeparatorChar)));
                     ReloadAll();
-                    if (secretsJson is not null)
-                    {
-                        var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(secretsJson, JsonDefaults.Compact) ?? [];
-                        secrets.ImportAll(dict, replace: true);
-                        secretsRestored = true;
-                    }
+                    if (newSecrets is not null) secrets.ImportAll(newSecrets, replace: true);
                     restore.Commit();
                 }
                 catch
@@ -204,8 +226,10 @@ public sealed class BackupService(
 
         var msg = $"Restored {restoredCompanies} companies from {Path.GetFileName(zipPath)}. " +
                   (secretsRestored ? "Credentials were restored." :
-                      manifest.PasswordProtectedSecrets ? "Credentials were NOT restored (no password given) – re-enter them in API Configuration."
-                      : "The backup contains no credentials – re-enter them in API Configuration.");
+                      (manifest.PasswordProtectedSecrets ? "The credentials in the backup were NOT restored (no password given)." : "The backup contains no credentials.") +
+                      (secretsKept ? " Credentials saved on this computer were kept for servers that did not change." : "") +
+                      (secretsRemovedFor.Count > 0 ? $" Saved credentials were removed for {string.Join(", ", secretsRemovedFor)}, because the backup uses a server they were not entered for." : "") +
+                      (secretsKept && secretsRemovedFor.Count == 0 ? "" : " Enter missing credentials in API Configuration."));
         await history.AddAsync(new ApiHistoryEntry { Category = HistoryCategory.Backup, Status = HistoryStatus.Success, RecordCount = restoredCompanies, Message = msg }, ct).ConfigureAwait(false);
         logger.LogInformation("Restore complete from {Path}", zipPath);
         return new RestoreResult(true, msg, restoredCompanies, secretsRestored, safety);
