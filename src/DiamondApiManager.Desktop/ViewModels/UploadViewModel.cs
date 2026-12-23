@@ -40,7 +40,8 @@ public sealed partial class UploadViewModel(
     public ObservableCollection<Company> Companies { get; } = [];
     [ObservableProperty] private Company? _selectedCompany;
     [ObservableProperty] private UploadStep _step = UploadStep.ChooseFile;
-    [ObservableProperty] private string? _filePath;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FileName))] private string? _filePath;
+    public string? FileName => Path.GetFileName(FilePath);
     [ObservableProperty] private string? _companyNote;
 
     // step 2

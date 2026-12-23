@@ -65,7 +65,9 @@
                       AutomationProperties.AutomationId="History_Grid">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Time" Binding="{Binding Timestamp, StringFormat='dd MMM HH:mm:ss'}" Width="120"/>
-                    <DataGridTextColumn Header="Company" Binding="{Binding CompanyName}" Width="150"/>
+                    <DataGridTextColumn Header="Company" Binding="{Binding CompanyName}" Width="150">
+                        <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding CompanyName}"/></Style></DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
                     <DataGridTextColumn Header="Operation" Binding="{Binding Category, Converter={StaticResource EnumText}}" Width="120"/>
                     <DataGridTemplateColumn Header="Status" Width="90" SortMemberPath="Status">
                         <DataGridTemplateColumn.CellTemplate>
