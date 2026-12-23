@@ -146,13 +146,22 @@ public sealed class JsonSettingsStore(IAppPaths paths, ILogger<JsonSettingsStore
 }
 
 /// <summary>History as monthly JSON-lines files: append-only, easy to read and export.</summary>
-public sealed class JsonlHistoryStore(IAppPaths paths, ILogger<JsonlHistoryStore> logger) : IApiHistoryStore
+public sealed class JsonlHistoryStore(IAppPaths paths, ILogger<JsonlHistoryStore> logger, ISecretMasker? masker = null) : IApiHistoryStore
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     public event EventHandler<ApiHistoryEntry>? EntryAdded;
 
     public async Task AddAsync(ApiHistoryEntry entry, CancellationToken ct = default)
     {
+        if (masker?.Snapshot() is { } masking)
+        {
+            // The last stop before the disk and the screen: whoever wrote the entry, it holds no credentials.
+            entry.Message = masking.Mask(entry.Message);
+            entry.Url = masking.Mask(entry.Url);
+            entry.RequestHeaders = masking.Mask(entry.RequestHeaders);
+            entry.RequestBody = masking.Mask(entry.RequestBody);
+            entry.ResponseBody = masking.Mask(entry.ResponseBody);
+        }
         var line = JsonSerializer.Serialize(entry, JsonDefaults.Compact) + Environment.NewLine;
         await _lock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -245,10 +254,12 @@ public sealed class JsonlHistoryStore(IAppPaths paths, ILogger<JsonlHistoryStore
     }
 }
 
-public sealed class JsonUploadSessionStore(IAppPaths paths) : IUploadSessionStore
+public sealed class JsonUploadSessionStore(IAppPaths paths, ISecretMasker? masker = null) : IUploadSessionStore
 {
     public Task SaveAsync(UploadSession session, CancellationToken ct = default)
     {
+        if (masker?.Snapshot() is { } masking) // credentials are read once, not per record
+            foreach (var r in session.Records) r.Message = masking.Mask(r.Message);
         Directory.CreateDirectory(paths.UploadsDir);
         AtomicFile.WriteJson(Path.Combine(paths.UploadsDir, $"{session.StartedAt.LocalDateTime:yyyyMMdd-HHmmss}-{session.Id:N}.json"), session);
         return Task.CompletedTask;

@@ -31,6 +31,8 @@ public static class DependencyInjection
         services.AddSingleton<ICompanyRepository, JsonCompanyRepository>();
         services.AddSingleton<ISettingsStore, JsonSettingsStore>();
         services.AddSingleton<ISecretStore, DpapiSecretStore>();
+        services.AddSingleton<SecretMasker>();
+        services.AddSingleton<ISecretMasker>(sp => sp.GetRequiredService<SecretMasker>());
         services.AddSingleton<IApiHistoryStore, JsonlHistoryStore>();
         services.AddSingleton<IUploadLedger, JsonUploadLedger>();
         services.AddSingleton<IUploadSessionStore, JsonUploadSessionStore>();

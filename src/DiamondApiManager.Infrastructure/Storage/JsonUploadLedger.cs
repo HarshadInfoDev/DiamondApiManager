@@ -21,6 +21,12 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
         /// <summary>Hash → time of data that was sent without a clear answer.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Dictionary<string, DateTimeOffset>? Unconfirmed { get; set; }
+        /// <summary>Hash → the request it was sent in, for unconfirmed data sent with an idempotency key. Missing in older files.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, LedgerAttempt>? Attempts { get; set; }
+        /// <summary>Idempotency key of the last request sent for this record, whatever its data and result.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? LastKey { get; set; }
     }
 
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -32,22 +38,48 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
         ReadAsync(all => Accepted(all, K(companyId, key), payloadHash), ct);
 
     public Task<DateTimeOffset?> FindUnconfirmedAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default) =>
-        ReadAsync(all => Unconfirmed(all, K(companyId, key), payloadHash), ct);
+        ReadAsync(all => Unconfirmed(all, K(companyId, key), payloadHash) ?? NewerDoubt(all, K(companyId, key), payloadHash), ct);
+
+    public Task<LedgerAttempt?> FindRepeatableAsync(Guid companyId, string key, string payloadHash, CancellationToken ct = default) =>
+        ReadAsync(all => Repeatable(all, K(companyId, key), payloadHash), ct);
 
     public Task<IReadOnlyList<LedgerClaim>> ClaimAsync(Guid companyId, IReadOnlyList<LedgerClaimRequest> records, CancellationToken ct = default) =>
         ChangeAsync<IReadOnlyList<LedgerClaim>>(all =>
         {
             var now = DateTimeOffset.Now;
-            return records.Select(r =>
+            var result = new LedgerClaim?[records.Count]; // null: may be sent
+            for (var i = 0; i < records.Count; i++)
             {
-                var key = K(companyId, r.Key);
-                if (!r.AllowAccepted && Accepted(all, key, r.PayloadHash) is { } accepted) return new LedgerClaim(LedgerClaimResult.AlreadyAccepted, accepted);
+                var (r, key) = (records[i], K(companyId, records[i].Key));
+                if (!r.AllowAccepted && Accepted(all, key, r.PayloadHash) is { } accepted) result[i] = new LedgerClaim(LedgerClaimResult.AlreadyAccepted, accepted);
+                else if (!r.AllowUnconfirmed && (Unconfirmed(all, key, r.PayloadHash) ?? NewerDoubt(all, key, r.PayloadHash)) is { } doubt)
+                    result[i] = new LedgerClaim(LedgerClaimResult.AlreadySentUnconfirmed, doubt);
+            }
+
+            // A repeat must be the same request as a whole, and the last thing sent for each of its records.
+            var exactRepeat = result.All(c => c is null)
+                && records.Select((r, i) => r.RepeatKey is not null && Repeatable(all, K(companyId, r.Key), r.PayloadHash) == new LedgerAttempt(r.RepeatKey, records.Count, i, r.Format ?? "")).All(same => same);
+            var count = result.Count(c => c is null);
+            var index = 0;
+            for (var i = 0; i < records.Count; i++)
+            {
+                if (result[i] is not null) continue;
+                var (r, key) = (records[i], K(companyId, records[i].Key));
                 var earlier = Unconfirmed(all, key, r.PayloadHash);
-                if (earlier is not null && !r.AllowUnconfirmed) return new LedgerClaim(LedgerClaimResult.AlreadySentUnconfirmed, earlier);
+                if (r.RepeatKey is not null && !exactRepeat)
+                {
+                    result[i] = new LedgerClaim(LedgerClaimResult.AlreadySentUnconfirmed, earlier);
+                    continue;
+                }
                 if (!all.TryGetValue(key, out var e)) all[key] = e = new Entry();
+                Forget(e, r.PayloadHash);
                 (e.Unconfirmed ??= [])[r.PayloadHash] = now;
-                return new LedgerClaim(earlier is null ? LedgerClaimResult.Claimed : LedgerClaimResult.ClaimedAgain, earlier);
-            }).ToList();
+                e.LastKey = r.RepeatKey ?? r.NewAttemptKey;
+                var attempt = e.LastKey is null ? null : new LedgerAttempt(e.LastKey, count, index++, r.Format ?? "");
+                if (attempt is not null) (e.Attempts ??= [])[r.PayloadHash] = attempt;
+                result[i] = new LedgerClaim(earlier is null ? LedgerClaimResult.Claimed : LedgerClaimResult.ClaimedAgain, earlier, attempt);
+            }
+            return result.Select(c => c!).ToList();
         }, ct);
 
     public Task RecordAcceptedAsync(Guid companyId, IEnumerable<(string Key, string PayloadHash)> records, CancellationToken ct = default) =>
@@ -75,6 +107,14 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
             return true;
         }, ct);
 
+    public Task ForgetAttemptAsync(Guid companyId, IEnumerable<(string Key, string PayloadHash)> records, CancellationToken ct = default) =>
+        ChangeAsync(all =>
+        {
+            foreach (var (key, hash) in records)
+                if (all.TryGetValue(K(companyId, key), out var e) && e.Attempts?.Remove(hash) == true && e.Attempts.Count == 0) e.Attempts = null;
+            return true;
+        }, ct);
+
     /// <summary>
     /// Adds what this computer knows to a ledger from a backup. Restoring old files does not undo uploads at the company,
     /// so newer entries must survive a restore.
@@ -88,7 +128,13 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
         {
             if (!merged.TryGetValue(key, out var e)) { merged[key] = mine; continue; }
             if (mine.Hash.Length > 0 && (e.Hash.Length == 0 || mine.At >= e.At)) (e.Hash, e.At) = (mine.Hash, mine.At);
-            foreach (var (hash, at) in mine.Unconfirmed ?? []) (e.Unconfirmed ??= [])[hash] = at;
+            foreach (var (hash, at) in mine.Unconfirmed ?? [])
+            {
+                Forget(e, hash);
+                (e.Unconfirmed ??= [])[hash] = at;
+                if (mine.Attempts?.GetValueOrDefault(hash) is { } attempt) (e.Attempts ??= [])[hash] = attempt;
+            }
+            e.LastKey = mine.LastKey; // this computer knows what was sent last, not the backup
             Forget(e, e.Hash);
         }
         AtomicFile.WriteJson(restoredFile, merged);
@@ -112,13 +158,29 @@ public sealed class JsonUploadLedger(IAppPaths paths, ILogger<JsonUploadLedger>?
     }
 
     private static DateTimeOffset? Accepted(Dictionary<string, Entry> all, string key, string hash) =>
-        all.TryGetValue(key, out var e) && e.Hash == hash ? e.At : null;
+        all.TryGetValue(key, out var e) && e.Hash == hash && NewerDoubt(all, key, hash) is null ? e.At : null;
+
+    /// <summary>
+    /// When other data for the same diamond was sent after this data was accepted and never confirmed, returns the time:
+    /// the company may have either version. The next accepted upload settles it.
+    /// </summary>
+    private static DateTimeOffset? NewerDoubt(Dictionary<string, Entry> all, string key, string hash)
+    {
+        if (!all.TryGetValue(key, out var e) || e.Hash != hash || e.Unconfirmed is null) return null;
+        var later = e.Unconfirmed.Where(u => u.Key != hash && u.Value > e.At).Select(u => u.Value).ToList();
+        return later.Count > 0 ? later.Max() : null;
+    }
 
     private static DateTimeOffset? Unconfirmed(Dictionary<string, Entry> all, string key, string hash) =>
         all.TryGetValue(key, out var e) && e.Unconfirmed is not null && e.Unconfirmed.TryGetValue(hash, out var at) ? at : null;
 
+    private static LedgerAttempt? Repeatable(Dictionary<string, Entry> all, string key, string hash) =>
+        Unconfirmed(all, key, hash) is not null && all[key] is { LastKey: { } last } e && e.Attempts?.GetValueOrDefault(hash) is { } a && a.Key == last ? a : null;
+
     private static void Forget(Entry e, string hash)
     {
+        e.Attempts?.Remove(hash);
+        if (e.Attempts is { Count: 0 }) e.Attempts = null;
         e.Unconfirmed?.Remove(hash);
         if (e.Unconfirmed is { Count: 0 }) e.Unconfirmed = null;
     }
