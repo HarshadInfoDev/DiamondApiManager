@@ -133,6 +133,22 @@ public class CompanyAnswerTests
     public async Task Two_diamonds_refused_by_the_http_code_are_rejected(int code) =>
         await Check(Flag, code, "{\"success\":false,\"error\":\"price missing\"}", Rejected, Rejected);
 
+    /// <summary>What it says about one diamond is no answer for the others.</summary>
+    [Theory]
+    [InlineData(400, "{\"success\":false,\"message\":\"T-1 ok, T-2 price missing\"}")]
+    [InlineData(422, "{\"success\":false,\"errors\":[{\"stock_no\":\"T-2\",\"error\":\"price missing\"}]}")]
+    [InlineData(409, "{\"success\":false,\"errors\":{\"t-2\":\"already exists\"}}")]
+    [InlineData(400, "T-2: price missing")]
+    public async Task Two_diamonds_refused_by_the_http_code_with_only_single_ones_named_are_not_confirmed(int code, string body)
+    {
+        await Check(Flag, code, body, NotConfirmed, NotConfirmed);
+        await Check(Plain, code, body, NotConfirmed, NotConfirmed);
+    }
+
+    [Fact]
+    public async Task One_diamond_refused_by_name_is_rejected() =>
+        await Check(Flag, 400, "{\"success\":false,\"message\":\"T-1 price missing\"}", Rejected);
+
     [Theory]
     [InlineData("price missing", Rejected)]
     [InlineData("Gateway timeout", NotConfirmed)]
@@ -166,6 +182,9 @@ public class CompanyAnswerTests
     [InlineData("\"duplicates\":[\"T-2\"]", NotConfirmed)]
     [InlineData("\"message\":\"1 of 2 diamonds listed\"", NotConfirmed)]
     [InlineData("\"message\":\"2 of 2 diamonds listed\"", Uploaded)]
+    [InlineData("\"message\":\"One diamond was skipped\"", NotConfirmed)]
+    [InlineData("\"message\":\"2 added, 0 skipped\"", Uploaded)]
+    [InlineData("\"message\":\"2 added, none ignored\"", Uploaded)]
     [InlineData("\"skipped\":0,\"ignored\":[],\"omitted\":{\"count\":0},\"not_processed\":0,\"duplicates\":null", Uploaded)]
     [InlineData("\"skip_duplicates\":true,\"duplicates\":false", Uploaded)]
     public async Task Success_for_two_diamonds_of_which_one_was_left_out_is_not_confirmed(string rest, UploadRecordStatus expected)

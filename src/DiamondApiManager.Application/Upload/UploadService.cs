@@ -485,8 +485,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         }
 
         // A refusal is not clear when anything in the answer hints at stored diamonds, or when it is not known how far the company got
-        // (401, 403 and 429 come before any work is done).
-        var refused = codeRefuses && !CompanyAnswer.MayBeStored(root, response.Body)
+        // (401, 403 and 429 come before any work is done). A refusal of several diamonds
+        // that names single ones ("T-1 ok, T-2 price missing") leaves open what happened to the others.
+        var namesSingleOnes = batch.Count > 1 && batch.Any(r => response.Body?.Contains(r.Key, StringComparison.OrdinalIgnoreCase) == true);
+        var refused = codeRefuses && !namesSingleOnes && !CompanyAnswer.MayBeStored(root, response.Body)
             && (code is 401 or 403 or 429 || !CompanyAnswer.IsUndecided(root, response.Body));
         foreach (var r in batch)
         {

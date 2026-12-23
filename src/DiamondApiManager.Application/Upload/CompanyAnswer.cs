@@ -62,10 +62,14 @@ internal static class CompanyAnswer
         if (text.Length == 0) return null;
         if (IsWebPage(text)) return "a web page";
         if (text[0] is '{' or '[' or '"') return "an incomplete or damaged answer";
-        return text.Length <= MaxPlainText && SaysYes(text, sent) ? null : text;
+        return text.Length <= MaxPlainText && SaysYes(text, sent) && !(sent > 1 && MentionsSkipped(text)) ? null : text;
     }
 
     private const int MaxPlainText = 10_000;
+
+    /// <summary>"One diamond was skipped", but not "0 skipped".</summary>
+    private static bool MentionsSkipped(string? text) =>
+        Parts(text).Any(part => part.Any(w => w is "skipped" or "ignored" or "omitted") && !part.Any(w => NoneWords.Contains(w) || NotWords.Contains(w)));
 
     /// <summary>
     /// The part of a JSON answer that says it was no success, or null. Names and values that only describe a diamond are not judged.
@@ -207,7 +211,8 @@ internal static class CompanyAnswer
             else if (IsStatusOrCode(name) && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var code) && code is >= 400 and < 600) signs = Signs.No;
             else if (name.EndsWith("status", StringComparison.OrdinalIgnoreCase) || name.ToLowerInvariant() is "state" or "result")
                 signs = Normal(text) == "0" ? Signs.Open : FalseTexts.Contains(Normal(text)) ? Signs.No : Read(text, sent);
-            else if (name.ToLowerInvariant() is "message" or "msg") signs = Read(text, sent);
+            else if (name.ToLowerInvariant() is "message" or "msg")
+                signs = Read(text, sent) | (sent > 1 && !skip.Any(s => s is JsonArray) && MentionsSkipped(text) ? Signs.No : Signs.None);
 
             if (signs.HasFlag(Signs.No) || signs.HasFlag(Signs.Open))
                 reason ??= shown ?? GeneralNames.Select(n => JsonPath.Get(o, n)).FirstOrDefault(n => !string.IsNullOrWhiteSpace(ValueConverter.ToText(n))) ?? o;
