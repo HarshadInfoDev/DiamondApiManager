@@ -62,6 +62,29 @@ public class ReliabilityTests(MockServerFixture mock) : IClassFixture<MockServer
     }
 
     [Fact]
+    public async Task OAuth_token_is_not_used_after_its_secret_was_removed_or_replaced()
+    {
+        using var host = new AppHost();
+        await host.SeedMockCompaniesAsync(mock.BaseUrl, companyAUsesOAuth: true);
+        var a = await host.CompanyAsync(MockCompanies.CompanyAId);
+        var download = host.Get<DownloadService>();
+        Assert.True((await download.FetchAsync(a, new SearchCriteria(), 10, null, CancellationToken.None)).Success);
+
+        // As after importing a configuration that points to another server: the token must not go there.
+        var secret = SecretKeys.For(MockCompanies.CompanyAId, ApiDirection.Get, SecretKeys.ClientSecret);
+        host.Get<ISecretStore>().Set(secret, null);
+        var gets = mock.Server.State.GetRequests;
+        var removed = await download.FetchAsync(a, new SearchCriteria(), 10, null, CancellationToken.None);
+        Assert.False(removed.Success);
+        Assert.Contains("has not been entered", removed.Error);
+        Assert.Equal(gets, mock.Server.State.GetRequests);
+
+        host.Get<ISecretStore>().Set(secret, "bad-secret-xyz");
+        Assert.False((await download.FetchAsync(a, new SearchCriteria(), 10, null, CancellationToken.None)).Success);
+        Assert.Equal(gets, mock.Server.State.GetRequests);
+    }
+
+    [Fact]
     public async Task Wrong_oauth_client_secret_fails_clearly()
     {
         using var host = new AppHost();
