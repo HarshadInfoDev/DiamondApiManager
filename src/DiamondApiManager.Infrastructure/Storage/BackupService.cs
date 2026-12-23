@@ -127,9 +127,20 @@ public sealed class BackupService(
         }
 
         // 2. Safety backup of the current state (credentials stay DPAPI-encrypted, usable only by this Windows user).
-        paths.EnsureCreated();
         var safety = Path.Combine(paths.BackupsDir, $"auto-before-restore-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
-        await CreateAsync(safety, null, includeDpapiSecrets: true, ct).ConfigureAwait(false);
+        try
+        {
+            paths.EnsureCreated();
+            await CreateAsync(safety, null, includeDpapiSecrets: true, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogError(ex, "Safety backup before the restore failed");
+            try { File.Delete(safety + ".tmp"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* only an unfinished copy */ }
+            return new RestoreResult(false, "The restore did not start. " + (ex is FileInUseException
+                ? ex.Message.Replace($" ({ex.InnerException?.Message})", "") // the message without Windows' own wording
+                : $"Nothing was changed, because the safety copy of your current data could not be made: {ex.Message}"), 0, false, null);
+        }
 
         // 3. Replace data: all or nothing.
         var restoredCompanies = 0;
@@ -145,9 +156,14 @@ public sealed class BackupService(
                     {
                         if (e.FullName.EndsWith('/') || e.FullName is ManifestName or EncryptedSecretsName) continue;
                         if (SafeTarget(e.FullName) is not { } file) continue;
+                        var isCompany = e.FullName.StartsWith("Companies/", StringComparison.Ordinal);
+                        if (isCompany && !e.FullName.EndsWith(".json", StringComparison.Ordinal)) continue; // never in a real backup, and not checked above
                         e.ExtractToFile(restore.Stage(file), overwrite: true);
                         files.Add(file);
-                        if (e.FullName.StartsWith("Companies/", StringComparison.Ordinal)) restoredCompanies++;
+                        if (!isCompany) continue;
+                        restoredCompanies++;
+                        if (JsonSerializer.Deserialize<Company>(File.ReadAllText(restore.Stage(file)), JsonDefaults.Options) is { } c && ForgetHttpConsent(c))
+                            File.WriteAllText(restore.Stage(file), JsonSerializer.Serialize(c, JsonDefaults.Options));
                     }
 
                 using var ledgerLock = JsonUploadLedger.AcquireFileLock(paths);
@@ -233,9 +249,7 @@ public sealed class BackupService(
         int added = 0, updated = 0, skipped = 0;
         foreach (var c in file.Companies)
         {
-            // Consent to unencrypted connections is given on this computer, never by a file.
-            c.GetApi?.InsecureHttpAllowedFor.Clear();
-            c.PostApi?.InsecureHttpAllowedFor.Clear();
+            ForgetHttpConsent(c);
             var match = existing.FirstOrDefault(e => e.Id == c.Id) ?? existing.FirstOrDefault(e => string.Equals(e.Code, c.Code, StringComparison.OrdinalIgnoreCase));
             var originalId = c.Id;
             if (match is not null)
@@ -246,16 +260,67 @@ public sealed class BackupService(
             }
             var errors = c.Validate();
             if (errors.Count > 0) { skipped++; messages.Add($"Skipped '{c.Name}': {string.Join(" ", errors)}"); continue; }
-            await companies.SaveAsync(c, ct).ConfigureAwait(false);
-            if (match is null) added++; else updated++;
 
-            if (importedSecrets is not null)
-                foreach (var (k, v) in importedSecrets.Where(kv => kv.Key.StartsWith(originalId.ToString("N") + ":", StringComparison.OrdinalIgnoreCase)))
-                    secrets.Set(c.Id.ToString("N") + k[32..], v);
+            var own = new Dictionary<string, string>();
+            foreach (var (k, v) in (importedSecrets ?? []).Where(kv => kv.Key.StartsWith(originalId.ToString("N") + ":", StringComparison.OrdinalIgnoreCase)))
+                own[c.Id.ToString("N") + k[32..]] = v;
+            // Credentials saved here belong to the servers they were entered for: a file must not send them somewhere else.
+            var moved = new[] { ApiDirection.Get, ApiDirection.Post }.Where(d => GoesToAnotherServer(ApiOf(match, d), ApiOf(c, d))).ToList();
+            var foreign = secrets.ExportAll().Where(kv => moved.Any(d => BelongsTo(kv.Key, c.Id, d))).ToList();
+            try
+            {
+                foreach (var (k, _) in foreign) secrets.Set(k, null); // before the new address is saved
+                await companies.SaveAsync(c, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                foreach (var (k, v) in foreign) secrets.Set(k, v);
+                throw;
+            }
+            if (match is null) added++; else updated++;
+            foreach (var (k, v) in own) secrets.Set(k, v);
+
+            var missing = moved.Where(d => foreign.Any(kv => BelongsTo(kv.Key, c.Id, d)) && !own.Keys.Any(k => BelongsTo(k, c.Id, d)))
+                .Select(d => d == ApiDirection.Get ? "download" : "upload").ToList();
+            if (missing.Count > 0)
+                messages.Add($"'{c.Name}' now uses a different server for its {string.Join(" and ", missing)} API, so the saved credentials were removed. Enter them again in API Configuration.");
         }
         messages.Insert(0, $"{added} added, {updated} updated, {skipped} skipped.");
         await history.AddAsync(new ApiHistoryEntry { Category = HistoryCategory.Backup, Status = HistoryStatus.Success, RecordCount = added + updated, Message = "Configuration imported: " + messages[0] }, ct).ConfigureAwait(false);
         return new ConfigImportResult(added, updated, skipped, importedSecrets is not null, messages);
+    }
+
+    /// <summary>Consent to unencrypted connections is given on this computer, never by a file. Returns true when there was any.</summary>
+    private static bool ForgetHttpConsent(Company company)
+    {
+        var any = false;
+        foreach (var api in new[] { company.GetApi, company.PostApi })
+        {
+            if (api is null) continue;
+            any |= api.InsecureHttpAllowedFor is { Count: > 0 };
+            api.InsecureHttpAllowedFor = [];
+        }
+        return any;
+    }
+
+    private static ApiEndpointConfig? ApiOf(Company? company, ApiDirection direction) => direction == ApiDirection.Get ? company?.GetApi : company?.PostApi;
+
+    private static bool BelongsTo(string secretKey, Guid companyId, ApiDirection direction) =>
+        secretKey.StartsWith(SecretKeys.For(companyId, direction, ""), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when the API, test or token address of <paramref name="after"/> is on another server (scheme, host or port) than before.
+    /// An address that is new counts as unchanged on the server of the API itself.
+    /// </summary>
+    private static bool GoesToAnotherServer(ApiEndpointConfig? before, ApiEndpointConfig? after)
+    {
+        var api = Server(before?.EndpointUrl);
+        return Differs(api, after?.EndpointUrl)
+               || Differs(Server(before?.Payload.TestEndpointUrl) ?? api, after?.Payload.TestEndpointUrl)
+               || Differs(Server(before?.Auth.TokenUrl) ?? api, after?.Auth.TokenUrl);
+
+        static bool Differs(string? old, string? address) => Server(address) is { } server && server != old;
+        static string? Server(string? address) => Uri.TryCreate(address, UriKind.Absolute, out var u) ? $"{u.Scheme}://{u.IdnHost}:{u.Port}".ToLowerInvariant() : null;
     }
 
     private void ReloadAll()
@@ -293,7 +358,7 @@ public sealed class BackupService(
     {
         if (!File.Exists(file)) return;
         var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
-        using var src = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var src = AtomicFile.WhenUnlocked(file, () => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         using var dst = entry.Open();
         src.CopyTo(dst);
     }
