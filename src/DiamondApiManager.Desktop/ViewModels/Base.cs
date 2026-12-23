@@ -122,6 +122,11 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedNav = item;
     }
 
+    public void CloseBanners(params string[] keys)
+    {
+        foreach (var key in keys) Resolve(key).BannerText = null;
+    }
+
     [RelayCommand]
     private void Go(string key) => Navigate(key);
 

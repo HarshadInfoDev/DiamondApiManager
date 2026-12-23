@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Capturing;
@@ -16,6 +17,25 @@ public sealed class AppDriver : IDisposable
 {
     public static string? ExePath => Environment.GetEnvironmentVariable("DAM_APP_EXE");
     public static string ScreenshotDir => Environment.GetEnvironmentVariable("DAM_UI_SCREENS") ?? Path.Combine(Path.GetTempPath(), "dam-ui-screens");
+
+    /// <summary>
+    /// False on a PC without the setup described at <see cref="WorkflowUiTests"/>: the test then ends early.
+    /// On GitHub a missing setup fails the test, because an early end would look like a pass.
+    /// </summary>
+    public static bool Configured
+    {
+        get
+        {
+            var seed = Environment.GetEnvironmentVariable("DAM_SEED_DIR");
+            var companies = seed is null ? "" : Path.Combine(seed, "Companies");
+            var problem = !File.Exists(ExePath) ? $"DAM_APP_EXE: there is no file '{ExePath}'."
+                : !Directory.Exists(companies) || Directory.GetFiles(companies, "*.json").Length < 2 ? $"DAM_SEED_DIR: there are no two companies in '{seed}'."
+                : null;
+            if (problem is not null && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                throw new InvalidOperationException("The UI tests cannot run. " + problem);
+            return problem is null;
+        }
+    }
 
     private readonly UIA3Automation _automation = new();
     public FlaUI.Core.Application App { get; }
@@ -89,6 +109,19 @@ public sealed class AppDriver : IDisposable
         Retry.WhileTrue(() => Window.ModalWindows.Length > 0, TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(100));
         return text;
     }
+
+    /// <summary>
+    /// Turns the real mouse wheel where the pointer is; negative = down. (Not FlaUI's Mouse.Scroll: it converts the number to
+    /// uint, and since .NET 9 that makes 0 of a negative one.)
+    /// </summary>
+    public static void Wheel(int notches)
+    {
+        mouse_event(0x0800, 0, 0, notches * 120, 0);
+        Thread.Sleep(150);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, int x, int y, int data, nuint extraInfo);
 
     public bool WaitFor(Func<bool> condition, int seconds = 30) =>
         Retry.WhileFalse(() =>

@@ -17,8 +17,8 @@ public partial class HistoryView
 
     private void ApplyLayout(bool stacked)
     {
-        BodyRow.MinHeight = stacked ? 430 : 230;
-        DetailsRow.Height = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        BodyRow.MinHeight = stacked ? 520 : 230;
+        DetailsRow.Height = stacked ? new GridLength(1.7, GridUnitType.Star) : new GridLength(0);
         Splitter.Visibility = stacked ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(EntryList, stacked ? 3 : 1);
         Grid.SetRow(DetailsCard, stacked ? 1 : 0);

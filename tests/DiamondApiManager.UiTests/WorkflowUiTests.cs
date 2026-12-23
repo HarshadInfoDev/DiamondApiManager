@@ -5,16 +5,14 @@ namespace DiamondApiManager.UiTests;
 /// <summary>
 /// End-to-end tests through the real user interface of the published EXE (Windows UI Automation).
 /// Requires DAM_APP_EXE, DAM_SEED_DIR (data folder seeded with the two mock companies) and a running mock server.
-/// Skipped automatically when those are not provided (e.g. on developer machines without the setup).
+/// Without those the tests end early on a developer machine and fail on GitHub: see <see cref="AppDriver.Configured"/>.
 /// </summary>
 public class WorkflowUiTests
 {
-    private static bool Configured => File.Exists(AppDriver.ExePath) && Directory.Exists(Environment.GetEnvironmentVariable("DAM_SEED_DIR"));
-
     [Fact]
     public void First_run_shows_welcome_and_every_page_opens()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var data = Path.Combine(Path.GetTempPath(), "dam-ui", "firstrun-" + Guid.NewGuid().ToString("N")[..6], "Data");
         using var app = new AppDriver(data, "firstrun");
         Assert.Equal("Dashboard", app.PageTitle());
@@ -32,7 +30,7 @@ public class WorkflowUiTests
     [Fact]
     public void Business_workflow_add_company_download_markup_export_upload_and_restart()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var data = AppDriver.CopySeed("workflow");
         var exports = Path.Combine(Path.GetDirectoryName(data)!, "Exports");
         string exportedFile;

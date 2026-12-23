@@ -15,8 +15,6 @@ public class CompaniesLayoutUiTests
     private static readonly (int Width, int Height)[] Sizes =
         [(1000, 640), (1024, 768), (1280, 720), (1366, 768), (1440, 860), (1600, 900), (1920, 1040)];
 
-    private static bool Configured => File.Exists(AppDriver.ExePath) && Directory.Exists(Environment.GetEnvironmentVariable("DAM_SEED_DIR"));
-
     private static void Resize(AppDriver app, int width, int height)
     {
         app.Window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Normal);
@@ -55,7 +53,7 @@ public class CompaniesLayoutUiTests
     [Fact]
     public void Company_names_and_buttons_are_visible_at_every_window_size()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         using var screen = new DisplaySize(1920, 1080);
         using var app = new AppDriver(AppDriver.CopySeed("layout"), "layout");
         app.Navigate("companies");
@@ -119,7 +117,7 @@ public class CompaniesLayoutUiTests
     [InlineData(1920, 1040)]
     public void Search_favourite_and_row_buttons_work(int width, int height)
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         using var screen = new DisplaySize(1920, 1080);
         using var app = new AppDriver(AppDriver.CopySeed("layout-use"), $"layout-use-{width}");
         app.Navigate("companies");

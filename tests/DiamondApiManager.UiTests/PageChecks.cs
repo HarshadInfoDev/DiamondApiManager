@@ -214,6 +214,7 @@ internal static class PageChecks
         Page(app, "history", problems);
         Rows(app, "History_Grid", "history", problems, atLeast: 3);
         Texts(app, "history", problems, "POST request");
+        if (app.Find("History_Request").BoundingRectangle is { Height: < 60 } request) problems.Add($"history: the request box is too low: {request}");
 
         app.Navigate("reports");
         Assert.True(app.WaitFor(() => app.Find("Reports_Export", 5) is not null, 15), "no report is open");

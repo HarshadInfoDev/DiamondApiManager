@@ -224,6 +224,7 @@ public sealed partial class BackupViewModel(IBackupService backup, ICompanyRepos
                 "Restoring replaces your current companies, mappings, settings and history with the backup.\n\n" +
                 "A safety copy of the current data is made first (in the Backups folder). Continue?", dangerous: true))
             return;
+        Shell.CloseBanners("companies", "api", "mapping", "backup"); // e.g. "… was saved": no longer true
         await RunBusyAsync("Restoring…", async () =>
         {
             var r = await backup.RestoreAsync(path, string.IsNullOrEmpty(password) ? null : password);

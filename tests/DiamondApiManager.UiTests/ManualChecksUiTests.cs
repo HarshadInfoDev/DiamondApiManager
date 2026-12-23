@@ -17,8 +17,6 @@ public class ManualChecksUiTests
     private const string CompanyB = "Mock Company B (Starlight Diamonds)";
     private const string Pending = "Ready / not sent yet";
 
-    private static bool Configured => File.Exists(AppDriver.ExePath) && Directory.Exists(Environment.GetEnvironmentVariable("DAM_SEED_DIR"));
-
     // ------------------------------------------------------------------ helpers
 
     private static Dictionary<string, string> RealDialogs(string? openFile = null, string? saveFolder = null)
@@ -88,7 +86,7 @@ public class ManualChecksUiTests
     [Fact]
     public async Task Stop_while_the_company_does_not_answer()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         const int count = 4;
         var data = AppDriver.CopySeed("stop-silent");
         var file = DiamondFile(data, count);
@@ -154,7 +152,7 @@ public class ManualChecksUiTests
     [Fact]
     public async Task Stop_midway_and_send_the_rest_later_without_duplicates()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         const int count = 6;
         var data = AppDriver.CopySeed("stop-midway");
         var file = DiamondFile(data, count);
@@ -237,11 +235,10 @@ public class ManualChecksUiTests
 
     private static string Restore(AppDriver app, string password, string screenshot)
     {
-        var before = app.Banner();
         app.Click("Backup_Restore");
         AnswerPassword(app, "Backup password", password, screenshot + "-password");
         Assert.Contains("Restoring replaces", app.AnswerDialog(yes: true, screenshot + "-question"));
-        Assert.True(app.WaitFor(() => app.Banner() is { Length: > 0 } b && b != before, 60), "no result was shown: " + app.Banner());
+        Assert.True(app.WaitFor(() => app.Banner().Length > 0, 60), "no result was shown: " + app.Banner());
         app.Shot(screenshot);
         return app.Banner();
     }
@@ -256,7 +253,7 @@ public class ManualChecksUiTests
     [Fact]
     public void Restore_with_a_locked_file_changes_nothing_and_works_after_the_lock_is_gone()
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         const string newName = "Renamed After The Backup";
         const string password = "ui-test-backup-only";
         var data = AppDriver.CopySeed("restore-locked");
@@ -307,6 +304,12 @@ public class ManualChecksUiTests
                 Assert.DoesNotContain("Restored", banner);
                 Assert.Contains(Path.GetFileName(file), banner); // the message names the file
                 if (share == FileShare.Read) Assert.Contains("put back as it was before", banner);
+                else
+                {
+                    Assert.Contains("Nothing was changed", banner);
+                    Assert.Contains("another program is using it", banner);
+                    Assert.DoesNotContain("process cannot access", banner); // Windows' own wording
+                }
                 Assert.Equal(before, Fingerprint(data));
                 Assert.False(File.Exists(Path.Combine(data, ".restore", "journal.json")), name);
             }
@@ -318,6 +321,7 @@ public class ManualChecksUiTests
             Assert.Contains("Restored 2 companies", result);
             Assert.Contains("Credentials were restored", result);
             var names = CompanyNames(app);
+            Assert.DoesNotContain("was saved", app.Banner()); // the message about the renamed company is no longer true
             Assert.Contains(names, r => r.Contains(CompanyB));
             Assert.DoesNotContain(names, r => r.Contains(newName));
             app.Shot("old-name-is-back");
@@ -376,7 +380,7 @@ public class ManualChecksUiTests
     [InlineData(175)]
     public void Every_page_is_usable_with_display_scaling(int percent)
     {
-        if (!Configured || !DisplayScale.Allowed) return;
+        if (!AppDriver.Configured || !DisplayScale.Allowed) return;
         var notes = new List<string>();
         var problems = new List<string>();
         try
@@ -401,6 +405,9 @@ public class ManualChecksUiTests
             var smallest = app.Window.BoundingRectangle;
             var work = DisplayScale.WorkArea();
             if (smallest.Width > work.Width + 2 || smallest.Height > work.Height + 2) problems.Add("the smallest window is larger than the screen: " + Describe(app));
+            var visible = DisplayScale.VisibleBounds(app.Window.Properties.NativeWindowHandle.Value);
+            if (visible.Left < work.Left - 2 || visible.Top < work.Top - 2 || visible.Right > work.Right + 2 || visible.Bottom > work.Bottom + 2)
+                problems.Add($"the smallest window is partly off the screen or behind the taskbar: {visible}, work area {work}");
             app.Shot("smallest-window");
             app.Close();
         }
@@ -411,7 +418,7 @@ public class ManualChecksUiTests
     [Fact]
     public void Changing_the_scale_while_the_application_is_open()
     {
-        if (!Configured || !DisplayScale.Allowed) return;
+        if (!AppDriver.Configured || !DisplayScale.Allowed) return;
         var notes = new List<string>();
         var problems = new List<string>();
         try
@@ -448,7 +455,7 @@ public class ManualChecksUiTests
     [InlineData(1440, 860, "Dark")]
     public void Every_page_is_usable_at_this_window_size(int width, int height, string theme)
     {
-        if (!Configured) return;
+        if (!AppDriver.Configured) return;
         var problems = new List<string>();
         using var screen = new DisplaySize(1920, 1080);
         var data = AppDriver.CopySeed($"size-{width}");
@@ -465,6 +472,54 @@ public class ManualChecksUiTests
         try { PageChecks.WalkAllPages(app, problems); }
         finally { WriteNotes($"size-{width}-notes", problems); }
         Assert.True(problems.Count == 0, string.Join("\n", problems));
+        app.Close();
+    }
+
+    /// <summary>With the pointer over a table the wheel moves the table, and at its end the page.</summary>
+    [Fact]
+    public void The_mouse_wheel_over_a_table_reaches_the_bottom_of_the_page()
+    {
+        if (!AppDriver.Configured) return;
+        using var screen = new DisplaySize(1920, 1080);
+        using var app = new AppDriver(AppDriver.CopySeed("wheel"), "wheel");
+        app.Window.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Normal);
+        app.Window.Patterns.Transform.Pattern.Move(0, 0);
+        app.Window.Patterns.Transform.Pattern.Resize(1000, 640);
+        app.Window.SetForeground();
+        app.Navigate("history");
+        var table = app.Find("History_Grid");
+        Assert.True(app.WaitFor(() => table.AsGrid().RowCount > 10), "too few rows to scroll");
+        var page = table.Parent;
+        while (page is not null && !page.Patterns.Scroll.IsSupported) page = page.Parent;
+        Assert.NotNull(page);
+
+        // How far down, in percent; an area without anything to scroll is at both ends.
+        static double At(AutomationElement area, double whenFixed) =>
+            area.Patterns.Scroll.Pattern is var s && s.VerticallyScrollable.Value ? s.VerticalScrollPercent.Value : whenFixed;
+        void Turn(int notches)
+        {
+            var shown = Rectangle.Intersect(table.BoundingRectangle, page.BoundingRectangle);
+            Assert.True(shown.Height > 10, $"the table is out of sight: {table.BoundingRectangle} in {page.BoundingRectangle}");
+            FlaUI.Core.Input.Mouse.Position = new Point(shown.Left + shown.Width / 2, shown.Top + shown.Height / 2);
+            Thread.Sleep(50);
+            AppDriver.Wheel(notches);
+        }
+
+        Assert.True(page.Patterns.Scroll.Pattern.VerticallyScrollable.Value, "the page has nothing to scroll");
+        Turn(-1);
+        Assert.True(At(table, 0) > 0, "the wheel did not move the table");
+        Assert.Equal(0, At(page, 100), 1);
+        for (var i = 0; i < 300 && At(page, 100) < 99; i++) Turn(-1);
+        app.Shot("bottom");
+        Assert.True(At(table, 100) > 99, $"the page moved before the table was at its end: {At(table, 100)}%");
+        Assert.True(At(page, 100) >= 99, $"the page stopped at {At(page, 100)}%");
+
+        Turn(1);
+        Assert.True(At(table, 100) < 99, "the wheel did not move the table back");
+        Assert.True(At(page, 0) >= 99, "the page moved although the table could");
+        for (var i = 0; i < 300 && At(page, 0) > 1; i++) Turn(1);
+        app.Shot("top");
+        Assert.True(At(table, 0) < 1 && At(page, 0) < 1, $"table at {At(table, 0)}%, page at {At(page, 0)}%");
         app.Close();
     }
 }
