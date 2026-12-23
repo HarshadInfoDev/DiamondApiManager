@@ -4,15 +4,17 @@ This version makes uploads safer. We recommend it to everyone who uploads diamon
 It runs on Windows 10/11 (64-bit) and needs no .NET installation.
 
 ## Two things that work differently
-1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup made with 1.0.0.
+1. **Addresses with `http://` need your permission once.** If a company's address starts with `http://` and uses login details, downloads and uploads stop until you allow it. Open **API Configuration**, choose the company, click **Save** and answer **Yes**. First ask the company whether it has an `https://` address, because `http://` is not encrypted. You are asked again after importing a configuration or restoring a backup.0.0.
 2. **Unclear answers show "Not confirmed".** Before, a diamond could show *Uploaded* or *Rejected* although the company's answer did not clearly say so. Examples are an answer that reports success but contains an error or a web page, a diamond without a status or with one like "queued", or a success code that is not in your settings. *Not confirmed* means the company may or may not have it. Ask the company before you send it again. If you see this often, ask the person who set up the company to check its results path in API Configuration.
 
 ## What is better
 - **Fewer double uploads:** every diamond is noted before it is sent. After a crash, a lost connection or **Stop**, importing the same file again skips the unconfirmed diamonds and tells you. You can still choose to send them again.
 - **Changed prices:** if a company never confirmed a change, such as a new price, the earlier data is held back too, because it is not clear which version the company has. A price that goes back to an earlier value is sent as a new upload. Before, a company that uses idempotency keys could take it for a repeat and ignore it.
 - **Login details:** they are no longer passed on when a company's server redirects to another server. If a company repeats your key, password or access token (4 characters or more) in its answer, it is hidden in messages, API History, reports and log files.
+- **Imported files and backups:** if a file moves a company to a different server, the login details saved on your computer are not sent there. They are removed, and you are asked to enter them again.
+- **Companies without a confirmation rule:** if API Configuration does not say how a company confirms an upload, you are told before each live upload. The app can then only judge the wording of the answer, so ask the person who set up the company to fill in the success flag or the per-diamond results.
 - **Busy companies:** when a company says "too many requests" and gives a time to try again, the application waits until then, at most 30 seconds, and tries once more.
-- **Restoring a backup:** it works completely, or your data is put back as it was.
+- **Restoring a backup:** it works completely, or your data is put back as it was. If another program has a file open, the restore does not start and tells you so.
 - **Files in use:** if another program has a data file open, you see a message. An older copy is no longer used without telling you.
 - **Downloads:** they continue when a company sends fewer diamonds per page than requested and also reports the total.
 - **Download pages on another server:** a download stops with a message when a company's "next page" link leads to a different server, so that your login details stay with the company.
