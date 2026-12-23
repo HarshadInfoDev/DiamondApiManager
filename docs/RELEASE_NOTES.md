@@ -15,11 +15,14 @@ It runs on Windows 10/11 (64-bit) and needs no .NET installation.
 - **Restoring a backup:** it works completely, or your data is put back as it was.
 - **Files in use:** if another program has a data file open, you see a message. An older copy is no longer used without telling you.
 - **Downloads:** they continue when a company sends fewer diamonds per page than requested and also reports the total.
+- **Download pages on another server:** a download stops with a message when a company's "next page" link leads to a different server, so that your login details stay with the company.
 - **Numbers and files:** `.90 ct`, `0,900 ct` and `1,05,000` are read correctly, and so are CSV files saved by Excel in the Windows format.
 - **Small windows and larger display scaling:** every page stays usable. Where there is little room, parts of a page move below each other or the page scrolls. The window also adjusts when you change the scaling while the application is open.
 - **Companies page:** in small windows, use the new **Sort by** box where the column headings are hidden.
 
 ## How to update
+**First settle diamonds that show "Not confirmed" in 1.0.0.** Ask the company whether they arrived. Version 1.0.0 did not remember them, so 1.0.1 cannot warn you when you choose the same file again, and they could be sent twice.
+
 1. Open the old version, choose **Backup & Restore → Create backup…** and set a password. Without a password, login details are not in the backup.
 2. Close the application.
 3. Download `DiamondApiManager-1.0.1-win-x64.zip` and extract it to a new folder.
