@@ -202,7 +202,7 @@ public class CompanyAnswerTests
     [InlineData(201, "{\"status\":\"ok\",\"id\":\"B-UP-00001\"}")]
     [InlineData(200, "{\"code\":0,\"msg\":\"success\",\"data\":null}")]
     [InlineData(200, "{\"status\":200,\"message\":\"Thank you\"}")]
-    [InlineData(200, "{\"created\":1,\"updated\":0,\"failed\":0,\"errors\":[]}")]
+    [InlineData(200, "{\"created\":2,\"updated\":0,\"failed\":0,\"errors\":[]}")]
     [InlineData(200, "{\"message\":\"2 stored, 0 failed, no errors\"}")]
     [InlineData(200, "<result><stored>2</stored></result>")]
     [InlineData(200, "{\"stock_no\":\"T-1\",\"price\":1001,\"status\":\"Available\",\"description\":\"Not treated, no milky\",\"created_at\":\"2026-12-23T10:00:00Z\",\"updated_at\":null}")]
@@ -215,11 +215,96 @@ public class CompanyAnswerTests
     [InlineData(409, "This request was already processed", NotConfirmed)]
     [InlineData(409, "{\"error\":\"stock number already exists\"}", Rejected)]
     [InlineData(422, "{\"error\":\"The request could not be processed\"}", Rejected)]
+    [InlineData(422, "{\"error\":\"request is still being processed\"}", NotConfirmed)]
+    [InlineData(429, "{\"error\":\"too many requests are still running\"}", Rejected)]
     [InlineData(400, "{\"error\":\"unknown shape code\"}", Rejected)]
     [InlineData(400, "{\"inserted\":1,\"failed\":1}", NotConfirmed)]
     [InlineData(500, "{\"error\":\"rejected\"}", NotConfirmed)]
     public async Task Error_code_is_a_refusal_unless_the_diamond_may_be_stored(int code, string body, UploadRecordStatus expected) =>
         await Check(Plain, code, body, expected, expected);
+
+    /// <summary>Two diamonds were sent. Any sign that one of them was stored forbids "Rejected", which would allow sending both again.</summary>
+    [Theory]
+    [InlineData("\"error\":\"1 diamond uploaded, 1 failed\"")]
+    [InlineData("\"error\":\"Partially imported\"")]
+    [InlineData("\"error\":\"1 stored, 1 invalid price\"")]
+    [InlineData("\"error\":\"T-2 is not valid, T-1 was saved\"")]
+    [InlineData("\"error\":\"T-2 is not valid but T-1 was saved\"")]
+    [InlineData("\"error\":\"Not all diamonds were uploaded\"")]
+    [InlineData("\"error\":\"1 accepted, 1 rejected\"")]
+    [InlineData("\"error\":\"Success: 1, Failed: 1\"")]
+    [InlineData("\"error\":\"still being processed\"")]
+    [InlineData("\"errors\":[{\"stock_no\":\"T-1\",\"message\":\"Saved, image failed\"}]")]
+    [InlineData("\"inserted_ids\":[55]")]
+    [InlineData("\"INSERTEDIDS\":\"55\"")]
+    [InlineData("\"created\":[{\"id\":55}]")]
+    [InlineData("\"created\":{\"count\":1}")]
+    [InlineData("\"Successful\":[{\"id\":55}],\"Failed\":[{\"id\":56}]")]
+    public async Task Refusal_with_any_sign_of_a_stored_diamond_is_not_confirmed(string rest)
+    {
+        await Check(p => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true"), 200, "{\"success\":false," + rest + "}", NotConfirmed, NotConfirmed);
+        await Check(Plain, 400, "{" + rest + "}", NotConfirmed, NotConfirmed);
+        await Check(Plain, 422, "{" + rest + "}", NotConfirmed, NotConfirmed);
+    }
+
+    [Theory]
+    [InlineData("\"error\":\"Accepted values are RD, EM\"")]
+    [InlineData("\"error\":\"Diamond could not be stored\"")]
+    [InlineData("\"error\":\"Diamonds cannot be created or updated today\"")]
+    [InlineData("\"error\":\"Upload failed, nothing was saved\"")]
+    [InlineData("\"error\":\"No diamonds were added\"")]
+    [InlineData("\"error\":\"0 uploaded, 2 failed\"")]
+    [InlineData("\"inserted\":0,\"created\":[],\"updated\":{\"count\":0},\"failed\":2")]
+    [InlineData("\"not_uploaded\":2")]
+    [InlineData("\"error\":\"closed today\",\"updated_at\":\"2026-12-23T10:00:00Z\"")]
+    public async Task Clear_refusal_of_the_whole_request_is_rejected(string rest)
+    {
+        await Check(p => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true"), 200, "{\"success\":false," + rest + "}", Rejected, Rejected);
+        await Check(Plain, 422, "{" + rest + "}", Rejected, Rejected);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(422)]
+    public async Task Refused_diamond_that_was_saved_anyway_is_not_confirmed(int code) =>
+        await Check(PerRecord, code, """{"results":[{"stock_no":"T-1","status":"error","message":"Saved, image failed"},{"stock_no":"T-2","status":"error","message":"price missing"}]}""", NotConfirmed, Rejected);
+
+    [Theory]
+    [InlineData("0 diamonds uploaded")]
+    [InlineData("No diamonds were added")]
+    [InlineData("1 diamond uploaded")]
+    [InlineData("1 of 2 diamonds uploaded")]
+    [InlineData("Failed: 2, Success: 0")]
+    [InlineData("{\"id\":1,\"message\":\"No diamonds were added\"}")]
+    [InlineData("{\"id\":1,\"not_uploaded\":2}")]
+    [InlineData("{\"uploadStatus\":\"FAILED\"}")]
+    [InlineData("{\"id\":1,\"responseCode\":401}")]
+    [InlineData("{\"data\":null,\"message\":\"Session expired\"}")]
+    [InlineData("{\"data\":[],\"errors\":{},\"message\":\"Session expired\"}")]
+    [InlineData("{\"inserted\":1}")]
+    [InlineData("{\"success\":true,\"inserted\":1}")]
+    [InlineData("{\"success\":true,\"Successful\":[1]}")]
+    [InlineData("{\"success\":true,\"created\":1,\"updated\":0}")]
+    [InlineData("{\"success\":true,\"accepted\":2,\"stored\":0}")]
+    [InlineData("{\"success\":\"1 of 2\"}")]
+    [InlineData("{\"errorMessage\":\"stock already uploaded\"}")]
+    public async Task Fewer_stored_diamonds_than_sent_or_a_failure_in_other_words_is_not_confirmed(string body)
+    {
+        await Check(Plain, 200, body, NotConfirmed, NotConfirmed);
+        if (body.Contains("\"success\":true")) await Check(p => (p.SuccessFlagPath, p.SuccessValue) = ("success", "true"), 200, body, NotConfirmed, NotConfirmed);
+    }
+
+    [Theory]
+    [InlineData("Success: 2, Failed: 0")]
+    [InlineData("Uploaded 2 diamonds. Errors: none")]
+    [InlineData("{\"errorMessage\":\"Operation successful\"}")]
+    [InlineData("{\"id\":7,\"error\":\"NO_ERROR\"}")]
+    [InlineData("{\"status\":true}")]
+    [InlineData("{\"uploadStatus\":\"SUCCESS\",\"responseCode\":200}")]
+    [InlineData("{\"success\":true,\"created\":1,\"updated\":1}")]
+    [InlineData("{\"inserted_ids\":[55,56]}")]
+    [InlineData("{\"data\":null,\"message\":\"2 diamonds uploaded\"}")]
+    public async Task Good_answer_in_other_words_is_uploaded(string body) => await Check(Plain, 200, body, Uploaded, Uploaded);
 
     // ------------------------------------------------------------------ safe repeats
 
@@ -325,6 +410,71 @@ public class CompanyAnswerTests
         Assert.Equal("a%20*** \\n*** latest", Sanitizer.MaskValues("a%20test \\ntest latest", ["test"]));
         foreach (var written in new[] { "p\\u00E4ss 12345", "p%c3%a4ss+12345", "p&auml;ss%2012345" }) Assert.Equal("k=***.", Sanitizer.MaskValues($"k={written}.", ["päss 12345"]));
         Assert.Equal("******", Sanitizer.MaskValues("Ab3+dE7/gH1kLmN0p==Ab3%2BdE7%2FgH1kLmN0p==", ["Ab3+dE7/gH1kLmN0p=="]));
+    }
+
+    [Fact]
+    public void Basic_credentials_are_masked_in_every_form_of_base64()
+    {
+        var sent = Convert.ToBase64String(Encoding.UTF8.GetBytes("office:p\u00ff\u00ff?>~1")); // as remembered for a Basic login
+        Assert.True(sent.EndsWith('=') && sent.Contains('/'), sent);
+        var urlSafe = sent.Replace('+', '-').Replace('/', '_');
+        foreach (var written in new[] { sent, sent.TrimEnd('='), urlSafe, urlSafe.TrimEnd('='), Uri.EscapeDataString(sent) })
+            Assert.Equal("Basic *** refused", Sanitizer.MaskValues($"Basic {written} refused", [sent]));
+        Assert.Equal("k=***;", Sanitizer.MaskValues("k=" + urlSafe.TrimEnd('=') + ";", ["office:p\u00ff\u00ff?>~1"])); // and from the plain text
+    }
+
+    [Theory]
+    [InlineData("key 1234 unknown, '1234'", "key *** unknown, '***'")]
+    [InlineData("{\"key\":1234,\"pin\":\"1234\"}", "{\"key\":***,\"pin\":\"***\"}")]
+    [InlineData("{\"price\":1234,\"total\": 1234.50,\"list\":[1234, 1234]}", null)]
+    [InlineData("{\\\"price\\\":1234,\\\"id\\\":1234}", null)]
+    [InlineData("{\"price\":\"1234\"}", null)]
+    [InlineData("price 1234 is too high, $1234, 1234 USD, 1,234, 0.1234, 1234.00", null)]
+    public void Short_number_as_a_key_does_not_hide_prices_and_json_numbers(string text, string? expected) =>
+        Assert.Equal(expected ?? text, Sanitizer.MaskValues(text, ["1234"]));
+
+    [Fact]
+    public void Short_number_under_a_sensitive_name_is_masked() =>
+        Assert.DoesNotContain("1234", Sanitizer.SanitizeBody("{\"token\":1234,\"passwords\":[1234]}", []));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Large_answer_is_cut_without_leaving_a_part_of_a_key(bool json)
+    {
+        const string key = "Ab3+dE7/gH1kLmN0p==";
+        // Many keys make the masked text much shorter, so the places where it is cut move; every offset is tried.
+        for (var offset = 0; offset < 30; offset++)
+        {
+            var keys = string.Concat(Enumerable.Repeat("Ab3\\u002BdE7\\/gH1kLmN0p== ", 40_000));
+            var text = Sanitizer.SanitizeBody((json ? "{\"a\":\"" : "x ") + new string('.', offset) + keys + (json ? "\"}" : ""), [key]);
+            Assert.InRange(text.Length, 1, Sanitizer.MaxBodyLength + 100);
+            Assert.DoesNotContain("Ab3", text);
+            Assert.DoesNotContain("dE7", text);
+            Assert.Contains("truncated", text);
+        }
+    }
+
+    [Fact]
+    public async Task Very_long_error_is_shown_without_a_part_of_a_key()
+    {
+        var key = "Zq9" + new string('k', 1500) + "x7";
+        using var server = new ScriptedServer(_ => Http(400, "{\"error\":\"" + string.Concat(Enumerable.Repeat(key + " ", 40)) + "\"}"));
+        var c = NewCompany(server.Url, Plain);
+        using var host = Host(c, key);
+        var s = await Upload(host, c, 1);
+        Assert.False(string.IsNullOrWhiteSpace(s.Records[0].Message));
+        Assert.DoesNotContain("Zq9", host.AllDataText() + s.Records[0].Message);
+    }
+
+    [Fact]
+    public void Work_for_a_very_large_answer_is_limited()
+    {
+        var body = "[" + string.Join(",", Enumerable.Range(0, 30_000).Select(i => $"{{\"stock\":\"S{i}\",\"note\":\"50% + a & \\\"b\\\" \\u00e4\",\"url\":\"/?a=%2b{i}\"}}")) + "]";
+        var secrets = Enumerable.Range(0, 200).Select(i => $"secret-value+{i}/abcdefgh").ToList();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Sanitizer.SanitizeBody(body, secrets);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200_000_000); // was 2.7 GB
     }
 
     [Theory]

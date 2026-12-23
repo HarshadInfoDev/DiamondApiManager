@@ -417,12 +417,12 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         try { if (!string.IsNullOrWhiteSpace(response.Body)) root = JsonNode.Parse(response.Body, documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false }); }
         catch (JsonException) { root = null; }
 
-        string? Failure(JsonNode? node, string? errorPath, bool confirmed = false, JsonNode? skip = null)
+        string? Failure(JsonNode? node, string? errorPath, int sent, bool confirmed = false, params JsonNode?[] skip)
         {
             JsonNode? found;
-            try { found = CompanyAnswer.FindFailure(node, errorPath, confirmed, skip); }
-            catch (FormatException) { found = CompanyAnswer.FindFailure(node, null, confirmed, skip); } // invalid error path
-            return found is null ? null : Short(Mask(ValueConverter.ToText(found))) ?? "unreadable";
+            try { found = CompanyAnswer.FindFailure(node, errorPath, sent, confirmed, skip); }
+            catch (FormatException) { found = CompanyAnswer.FindFailure(node, null, sent, confirmed, skip); } // invalid error path
+            return found is null ? null : ShortMasked(ValueConverter.ToText(found), Mask) ?? "unreadable";
         }
 
         var code = response.StatusCode!.Value;
@@ -436,7 +436,8 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             errorMessage ??= $"{company.Name} answered HTTP {code}, which is not one of the success codes in API Configuration. Check with the company before resending.";
 
         var hasFlag = !string.IsNullOrWhiteSpace(p.SuccessFlagPath);
-        var flag = hasFlag && JsonPath.Get(root, p.SuccessFlagPath) is JsonValue flagValue ? ValueConverter.ToText(flagValue) : null;
+        var flagNode = hasFlag ? JsonPath.Get(root, p.SuccessFlagPath) as JsonValue : null;
+        var flag = ValueConverter.ToText(flagNode);
         var expected = string.IsNullOrWhiteSpace(p.SuccessValue) ? "true" : p.SuccessValue;
         var flagOk = flag is not null && CompanyAnswer.IsSame(flag, expected);
         var flagRefuses = flag is not null && !flagOk && CompanyAnswer.IsRefusedStatus(flag, expected);
@@ -451,14 +452,14 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
 
         if (statusOk)
         {
-            if (flagRefuses && !CompanyAnswer.ReportsStored(root) && !CompanyAnswer.IsStillRunning(root, response.Body))
+            if (flagRefuses && !CompanyAnswer.MayBeStored(root, response.Body) && !CompanyAnswer.IsStillRunning(root, response.Body))
             {
                 foreach (var r in batch) (r.Status, r.Message) = (UploadRecordStatus.Failed, errorMessage ?? "The company reported the upload as unsuccessful.");
                 return;
             }
             if (flag is not null && !flagOk)
             {
-                MarkUnconfirmed(batch, $"{company.Name} answered '{Short(Mask(flag))}', which is neither a clear yes nor a clear no{(errorMessage is null ? "" : $": {errorMessage}")}. Check with the company before resending.");
+                MarkUnconfirmed(batch, $"{company.Name} answered '{ShortMasked(flag, Mask)}', which is neither a clear yes nor a clear no{(errorMessage is null ? "" : $": {errorMessage}")}. Check with the company before resending.");
                 return;
             }
             // E.g. a gateway's HTML page with status 200, or an answer without the per-diamond results: neither accepted nor refused.
@@ -468,7 +469,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 return;
             }
             // Without a flag the status code is the confirmation, unless the answer itself says otherwise.
-            if ((root is null ? Short(Mask(CompanyAnswer.FindTextFailure(response.Body))) : Failure(root, p.ErrorMessagePath, confirmed: flagOk)) is { } problem)
+            if ((root is null ? ShortMasked(CompanyAnswer.FindTextFailure(response.Body, batch.Count), Mask) : Failure(root, p.ErrorMessagePath, batch.Count, flagOk, flagNode)) is { } problem)
             {
                 MarkUnconfirmed(batch, $"{company.Name} answered HTTP {code}, but not with a confirmation: {problem}. Check with the company before resending.");
                 return;
@@ -477,10 +478,10 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
             return;
         }
 
-        // 401, 403 and 429 come before any work is done. Another refusal is not clear when the answer also reports stored diamonds,
-        // or when it only says that the request is still being worked on.
-        var refused = codeRefuses && (code is 401 or 403 or 429
-            || !CompanyAnswer.ReportsStored(root) && !(code == 409 && CompanyAnswer.IsStillRunning(root, response.Body)));
+        // A refusal is not clear when anything in the answer hints at stored diamonds, or when the request is still being worked on
+        // (401, 403 and 429 come before any work is done).
+        var refused = codeRefuses && !CompanyAnswer.MayBeStored(root, response.Body)
+            && (code is 401 or 403 or 429 || !CompanyAnswer.IsStillRunning(root, response.Body));
         foreach (var r in batch)
         {
             r.Status = refused ? UploadRecordStatus.Failed : UploadRecordStatus.Unknown;
@@ -516,8 +517,8 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 : flagRefuses || !hasFlag && CompanyAnswer.SaysNo(root) ? errorMessage ?? "the answer as a whole reports a failure"
                 : explained ? null
                 : codeRefuses ? errorMessage ?? $"HTTP {code}"
-                : flag is not null && !flagOk ? Short(Mask(flag))
-                : Failure(root, p.ErrorMessagePath, confirmed: true, skip: results);
+                : flag is not null && !flagOk ? ShortMasked(flag, Mask)
+                : Failure(root, p.ErrorMessagePath, batch.Count, true, results, flagNode);
 
             const string check = " Check with the company before resending.";
             foreach (var r in batch)
@@ -533,6 +534,11 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 var suffix = recordError is null ? "." : $": {recordError}.";
                 if (IsRefused(status) || status is null && codeRefuses && recordError is not null)
                 {
+                    if (CompanyAnswer.MayBeStored(item, null) || CompanyAnswer.IsStillRunning(item, null))
+                    {
+                        r.Message = $"{company.Name} refused this record, but it may be stored{suffix}{check}"; // "Saved, image failed"
+                        continue;
+                    }
                     r.Status = UploadRecordStatus.Failed;
                     r.Message = recordError ?? ExtractError(item, p.RecordErrorPath) ?? $"Rejected (status '{Mask(status)}').";
                 }
@@ -543,7 +549,7 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
                 // Without a status to compare, only an answer without an error means accepted.
                 else if (!byStatus && (!statusOk || recordError is not null))
                     r.Message = $"{company.Name} reported this record without a clear confirmation{suffix}{check}";
-                else if ((Failure(item, p.RecordErrorPath, confirmed: byStatus) ?? against) is { } contradiction)
+                else if ((Failure(item, p.RecordErrorPath, 1, byStatus, byStatus ? JsonPath.Get(item, p.RecordStatusPath) : null) ?? against) is { } contradiction)
                     r.Message = $"{company.Name} did not clearly confirm this record: {contradiction}.{check}";
                 else (r.Status, r.Message, r.UploadedAt) = (UploadRecordStatus.Success, "Accepted.", now);
             }
@@ -561,13 +567,24 @@ public sealed class UploadService(IApiClient api, MappingEngine mapper, IApiHist
         if (node is null || string.IsNullOrWhiteSpace(path)) return null;
         try
         {
-            var text = mask(ValueConverter.ToText(JsonPath.Get(node, path))); // before it is cut, so no part of a key is left
-            return Short(text);
+            return ShortMasked(ValueConverter.ToText(JsonPath.Get(node, path)), mask);
         }
         catch (FormatException) { return null; }
     }
 
-    private static string? Short(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Length > 500 ? text[..500] : text;
+    /// <summary>
+    /// The start of a text, masked before it is cut so that no part of a key is left. Of a very long text only a piece is masked;
+    /// the end of that piece is not shown, because a key may be cut off there.
+    /// </summary>
+    private static string? ShortMasked(string? text, Func<string?, string?> mask)
+    {
+        const int shown = 500, piece = 32_000, end = 16_000;
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var isPiece = text.Length > piece;
+        var masked = mask(isPiece ? text[..piece] : text) ?? string.Empty;
+        masked = masked[..Math.Clamp(isPiece ? masked.Length - end : masked.Length, 0, shown)];
+        return string.IsNullOrWhiteSpace(masked) ? "…" : masked;
+    }
 
     // ------------------------------------------------------------------ payloads
 
